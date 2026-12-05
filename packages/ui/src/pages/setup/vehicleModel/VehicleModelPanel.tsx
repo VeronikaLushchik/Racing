@@ -1,0 +1,180 @@
+import React, { FC } from 'react';
+
+import Panel from '~@ui/Panel/Panel';
+import TyreCurveChart from './TyreCurveChart';
+
+import useTranslation from '~@engines/translations/useTranslation';
+import {
+	LAZY_TAU_S,
+	TDynamicsEvidence,
+	YAW_BANDS,
+} from '~@engines/racingMath/vehicleDynamicsModel';
+
+import classes from './vehicleModel.module.scss';
+
+interface VehicleModelPanelProps {
+	dynamics: TDynamicsEvidence;
+	hasYawRate: boolean;
+}
+
+const percent = (value: number): number => Math.round(value * 100);
+
+const signed = (value: number): string =>
+	`${value > 0 ? '+' : value < 0 ? '−' : ''}${Math.abs(value).toFixed(2)}`;
+
+/**
+ * What the richer models found: yaw response (dynamic bicycle model), roll and pitch, and the
+ * tyre model when the data has slip angles and tyre loads.
+ */
+const VehicleModelPanel: FC<VehicleModelPanelProps> = props => {
+	const { dynamics, hasYawRate } = props;
+
+	const t = useTranslation();
+
+	const { level, yaw, sideslip, roll, pitch, weight, lltdFront, slipGradientDegPerG, tyres } =
+		dynamics;
+	const hasYawResult = YAW_BANDS.some(band => yaw[band] !== null);
+	const hasAnything =
+		hasYawResult || sideslip || roll || pitch || weight || tyres?.front || tyres?.rear;
+
+	return (
+		<Panel
+			title={t('setup.model.title')}
+			subtitle={t(`setup.model.level.${level}` as TTranslationKey)}
+		>
+			<div className={classes.model}>
+				<span className={classes.level}>
+					{t(`setup.model.badge.${level}` as TTranslationKey)}
+				</span>
+
+				{level !== 'steering' && (
+					<>
+						<p className={classes.subtitle}>{t('setup.model.yawTitle')}</p>
+						<div className={classes.cells}>
+							{YAW_BANDS.map(band => {
+								const response = yaw[band];
+								return (
+									<div
+										key={band}
+										className={classes.cell}
+										data-is-lazy={!!response && response.tauS >= LAZY_TAU_S}
+									>
+										<span className={classes.label}>
+											{t(`setup.model.yaw.${band}` as TTranslationKey)}
+										</span>
+										<strong className={classes.value}>
+											{response
+												? t(
+														'setup.model.ms',
+														Math.round(response.tauS * 1000),
+													)
+												: '—'}
+										</strong>
+									</div>
+								);
+							})}
+						</div>
+						<p className={classes.muted}>
+							{sideslip
+								? t(
+										'setup.model.sideslip',
+										percent(sideslip.entry),
+										percent(sideslip.exit),
+									)
+								: t('setup.model.sideslipDerived')}
+						</p>
+					</>
+				)}
+				{level === 'steering' && !hasYawRate && (
+					<p className={classes.muted}>{t('setup.model.noYaw')}</p>
+				)}
+
+				{roll && (
+					<p className={classes.text}>
+						{t(
+							'setup.model.roll',
+							roll.frontDegPerG.toFixed(2),
+							roll.rearDegPerG.toFixed(2),
+						)}
+					</p>
+				)}
+				{pitch && (
+					<p className={classes.text}>
+						{t(
+							'setup.model.pitch',
+							pitch.diveMmPerG.toFixed(1),
+							pitch.squatMmPerG.toFixed(1),
+						)}
+					</p>
+				)}
+				{(roll || pitch) && lltdFront === null && (
+					<p className={classes.muted}>{t('setup.model.rollNote')}</p>
+				)}
+
+				{weight && (
+					<p className={classes.text}>
+						{t(
+							'setup.model.weight',
+							Math.round(weight.weightN / 9.81),
+							percent(weight.frontShare),
+						)}
+					</p>
+				)}
+				{weight?.downforce200N != null && weight.aeroFrontShare != null && (
+					<p className={classes.text}>
+						{t(
+							'setup.model.aero',
+							Math.round(weight.downforce200N / 9.81),
+							percent(weight.aeroFrontShare),
+						)}
+					</p>
+				)}
+				{lltdFront !== null && (
+					<p className={classes.text}>{t('setup.model.lltd', percent(lltdFront))}</p>
+				)}
+				{slipGradientDegPerG !== null && (
+					<p className={classes.text}>
+						{t('setup.model.slipGradient', signed(slipGradientDegPerG))}
+					</p>
+				)}
+
+				{tyres && (tyres.front || tyres.rear) && (
+					<>
+						<p className={classes.subtitle}>{t('setup.model.tyreTitle')}</p>
+						<TyreCurveChart
+							front={tyres.front}
+							rear={tyres.rear}
+						/>
+						<ul className={classes.legend}>
+							{(['front', 'rear'] as const).map(axle => {
+								const curve = tyres[axle];
+								return curve ? (
+									<li
+										key={axle}
+										className={classes.muted}
+									>
+										<span
+											className={classes.swatch}
+											data-axle={axle}
+										/>
+										{t(`setup.model.tyre.${axle}` as TTranslationKey)}:{' '}
+										{t(
+											'setup.model.tyreRow',
+											curve.peakMu.toFixed(2),
+											curve.peakSlipDeg.toFixed(1),
+											percent(curve.pastPeakShare),
+										)}
+									</li>
+								) : null;
+							})}
+						</ul>
+					</>
+				)}
+
+				{!hasAnything && <p className={classes.muted}>{t('setup.model.needData')}</p>}
+			</div>
+		</Panel>
+	);
+};
+
+export default VehicleModelPanel;

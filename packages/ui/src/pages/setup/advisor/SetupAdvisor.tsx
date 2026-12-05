@@ -4,6 +4,7 @@ import Button from '~@ui/Button/Button';
 import Panel from '~@ui/Panel/Panel';
 import CarProfileToggle from 'src/modules/carProfile/CarProfileToggle';
 import SetupAdviceList from '../common/SetupAdviceList';
+import VehicleModelPanel from '../vehicleModel/VehicleModelPanel';
 
 import useTranslation from '~@engines/translations/useTranslation';
 import { useTelemetryMeta, useTelemetryStore } from 'src/modules/telemetry/useTelemetry';
@@ -144,6 +145,11 @@ const SetupAdvisor: FC = () => {
 										: t('setup.gradientNeutral')}
 						</p>
 					</Panel>
+
+					<VehicleModelPanel
+						dynamics={evidence.dynamics}
+						hasYawRate={!!capabilities?.hasYawRate}
+					/>
 
 					<Panel
 						title={t('setup.adviceTitle')}

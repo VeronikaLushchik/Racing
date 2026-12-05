@@ -22,6 +22,8 @@ export const CHANNEL_ORDER: TImportChannel[] = [
 	'brakeTemps',
 	'wheelSpeeds',
 	'suspension',
+	'slipAngles',
+	'tyreLoads',
 	'engineTemps',
 	'racePosition',
 ];

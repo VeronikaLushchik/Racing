@@ -1,5 +1,15 @@
 import type { TTelemetryFrame } from '@racing/shared';
 
+import {
+	DynamicsCollector,
+	LAZY_TAU_S,
+	MIN_DYNAMICS_SAMPLES,
+	PAST_PEAK_GAP,
+	SOFT_PITCH_MM,
+	SOFT_ROLL_DEG,
+	TDynamicsEvidence,
+} from './vehicleDynamicsModel';
+
 /*
  * Car setup advisor: rules of thumb a race engineer would apply, fed by telemetry.
  *
@@ -278,6 +288,8 @@ export interface TSetupEvidence {
 	tyres: { samples: number; front: number; rear: number } | null;
 	/** Bicycle model fit of steering against curvature and lateral G. */
 	steering: TSteerFit | null;
+	/** Yaw response, roll and pitch, and the tyre model when the data has slip angles and loads. */
+	dynamics: TDynamicsEvidence;
 }
 
 /** Collects evidence from live frames; one per session, reset after a setup change. */
@@ -303,6 +315,7 @@ export class SetupEvidenceCollector {
 		medium: emptySums(),
 		fast: emptySums(),
 	};
+	private readonly dynamics = new DynamicsCollector();
 	private cached: TSetupEvidence | null = null;
 	private cachedVersion = -1;
 
@@ -319,7 +332,13 @@ export class SetupEvidenceCollector {
 		this.traction = { samples: 0, front: 0, rear: 0 };
 		this.tyres = { samples: 0, front: 0, rear: 0 };
 		this.gradient = { slow: emptySums(), medium: emptySums(), fast: emptySums() };
+		this.dynamics.reset();
 		this.version += 1;
+	}
+
+	/** Whether lateral G is measured (a sensor) or derived from the yaw rate. */
+	setMeasuredG(isMeasured: boolean): void {
+		this.dynamics.measuredG = isMeasured;
 	}
 
 	push(frame: TTelemetryFrame): void {
@@ -391,6 +410,8 @@ export class SetupEvidenceCollector {
 			};
 		}
 
+		this.dynamics.push(frame, cornerPhase(frame));
+
 		if (this.frames % SUMMARY_EVERY_FRAMES === 0) {
 			this.version += 1;
 		}
@@ -458,6 +479,7 @@ export class SetupEvidenceCollector {
 					: null,
 			tyres: this.tyres.samples > 0 ? { ...this.tyres } : null,
 			steering: fitSteering(this.gradient),
+			dynamics: this.dynamics.summary(),
 		};
 		this.cachedVersion = this.version;
 		return this.cached;
@@ -557,9 +579,25 @@ export type TSetupAdviceId =
 	| 'tyresCold'
 	| 'tyresOverheat'
 	| 'highSpeedUndersteer'
-	| 'highSpeedOversteer';
+	| 'highSpeedOversteer'
+	| 'lazyTurnIn'
+	| 'entrySnap'
+	| 'exitSnap'
+	| 'softRoll'
+	| 'softPitch'
+	| 'frontTyresSaturate'
+	| 'rearTyresSaturate';
 
-export type TAdviceMetric = 'ratio' | 'counterSteer' | 'share' | 'celsius' | 'degPerG';
+export type TAdviceMetric =
+	| 'ratio'
+	| 'counterSteer'
+	| 'share'
+	| 'celsius'
+	| 'degPerG'
+	| 'seconds'
+	| 'rollDegPerG'
+	| 'mmPerG'
+	| 'pastPeak';
 
 export type TConfidence = 'low' | 'medium' | 'high';
 
@@ -660,6 +698,42 @@ const RULE_CHANGES: Record<TSetupAdviceId, [TSetupField, 1 | -1][]> = {
 	highSpeedOversteer: [
 		['downforceR', 1],
 		['downforceF', -1],
+	],
+	// Slow to answer the wheel: sharper front, firmer damping on the front bump.
+	lazyTurnIn: [
+		['toeF', -1],
+		['compressionF', 1],
+		['arbF', 1],
+	],
+	// The rear yaws faster than the path: calm it under braking, then on power.
+	entrySnap: [
+		['lsdBraking', 1],
+		['brakeBalance', -1],
+		['extensionR', -1],
+	],
+	exitSnap: [
+		['lsdAccel', -1],
+		['compressionR', -1],
+		['arbR', -1],
+	],
+	softRoll: [
+		['arbF', 1],
+		['arbR', 1],
+	],
+	softPitch: [
+		['springF', 1],
+		['compressionF', 1],
+	],
+	// Tyre model: the axle that runs past its peak first limits the car.
+	frontTyresSaturate: [
+		['arbF', -1],
+		['downforceF', 1],
+		['camberF', 1],
+	],
+	rearTyresSaturate: [
+		['arbR', -1],
+		['downforceR', 1],
+		['camberR', 1],
 	],
 };
 
@@ -872,6 +946,77 @@ export const adviseSetup = (
 				Math.abs(shift) / AERO_GRADIENT_DEG,
 				samples,
 				MIN_SAMPLES.gradient,
+			);
+		}
+	}
+
+	const { dynamics } = evidence;
+	const slowestYaw = [dynamics.yaw.slow, dynamics.yaw.fast].reduce<{
+		tauS: number;
+		samples: number;
+	} | null>((worst, item) => (item && (!worst || item.tauS > worst.tauS) ? item : worst), null);
+	if (slowestYaw && slowestYaw.tauS >= LAZY_TAU_S) {
+		add(
+			'lazyTurnIn',
+			'seconds',
+			slowestYaw.tauS,
+			slowestYaw.tauS / LAZY_TAU_S,
+			slowestYaw.samples,
+			MIN_DYNAMICS_SAMPLES.yaw,
+		);
+	}
+	const { sideslip } = dynamics;
+	if (sideslip && sideslip.samples >= MIN_DYNAMICS_SAMPLES.sideslip) {
+		(['entry', 'exit'] as const).forEach(phase => {
+			const share = sideslip[phase];
+			if (share >= SLIP_SHARE) {
+				add(
+					phase === 'entry' ? 'entrySnap' : 'exitSnap',
+					'share',
+					share,
+					share / SLIP_SHARE,
+					sideslip.samples,
+					MIN_DYNAMICS_SAMPLES.sideslip,
+				);
+			}
+		});
+	}
+	const { roll, pitch } = dynamics;
+	if (roll) {
+		const worst = Math.max(roll.frontDegPerG, roll.rearDegPerG);
+		if (worst >= SOFT_ROLL_DEG) {
+			add(
+				'softRoll',
+				'rollDegPerG',
+				worst,
+				worst / SOFT_ROLL_DEG,
+				roll.samples,
+				MIN_DYNAMICS_SAMPLES.roll,
+			);
+		}
+	}
+	if (pitch && pitch.diveMmPerG >= SOFT_PITCH_MM) {
+		add(
+			'softPitch',
+			'mmPerG',
+			pitch.diveMmPerG,
+			pitch.diveMmPerG / SOFT_PITCH_MM,
+			pitch.samples,
+			MIN_DYNAMICS_SAMPLES.pitch,
+		);
+	}
+	const tyreCurves = dynamics.tyres;
+	if (tyreCurves?.front && tyreCurves.rear) {
+		const gap = tyreCurves.front.pastPeakShare - tyreCurves.rear.pastPeakShare;
+		const samples = Math.min(tyreCurves.front.samples, tyreCurves.rear.samples);
+		if (Math.abs(gap) >= PAST_PEAK_GAP) {
+			add(
+				gap > 0 ? 'frontTyresSaturate' : 'rearTyresSaturate',
+				'pastPeak',
+				Math.abs(gap),
+				Math.abs(gap) / PAST_PEAK_GAP,
+				samples,
+				MIN_DYNAMICS_SAMPLES.tyre,
 			);
 		}
 	}

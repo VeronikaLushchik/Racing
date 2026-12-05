@@ -90,6 +90,7 @@ export class Gt7Source implements TTelemetrySource {
 				hasMeasuredG: false,
 				hasWheelSpeeds: true,
 				hasSuspension: true,
+				hasYawRate: true,
 				hasEngineTemps: true,
 			},
 		});

@@ -89,6 +89,8 @@ export type TImportChannel =
 	| 'brakeTemps'
 	| 'wheelSpeeds'
 	| 'suspension'
+	| 'slipAngles'
+	| 'tyreLoads'
 	| 'engineTemps'
 	| 'racePosition';
 
