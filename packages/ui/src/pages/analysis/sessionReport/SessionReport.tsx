@@ -4,6 +4,7 @@ import Button from '~@ui/Button/Button';
 import Panel from '~@ui/Panel/Panel';
 import PrintReport from 'src/pages/report/PrintReport';
 import LapTimesChart from './LapTimesChart';
+import TyreChoice from '../tyreChoice/TyreChoice';
 import SetupAdviceList, { changeText } from 'src/pages/setup/common/SetupAdviceList';
 
 import useTranslation from '~@engines/translations/useTranslation';
@@ -455,6 +456,8 @@ const SessionReport: FC = () => {
 					</ul>
 				</Panel>
 			</div>
+
+			<TyreChoice />
 		</div>
 	);
 };

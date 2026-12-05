@@ -108,11 +108,18 @@ it. Replays and the demo race play at up to ×64, F1 races up to ×16.
   other sources they are estimated from the highest revs and only the early-shift and gear findings
   are given.
   A banner offers the report as soon as a session ends.
+- **Tyre choice:** which compounds and how many stops for a race of N laps (the race length from the
+  source, editable). Pace on fresh tyres, loss per lap of tyre age and tyre life (laps to the wear
+  limit) are measured for every compound driven; the others are estimated from it. Every plan with
+  0–2 stops is costed (laps, pit loss and out-lap, stints within the tyre life; two compounds are
+  mandatory for F1), best first, plus the compound for one fast lap. When the data names no
+  compound (GT7, most logs) the debrief asks which tyres were on.
 - **PDF report:** **Export PDF** on the debrief lays the whole analysis out on A4 (cover numbers,
   priorities, lap times with fuel, tyres and wear, driving, best lap against a typical lap, corners,
   track and lines, trail braking, balance and setup advice, vehicle model, setup sheet, conditions,
-  method). The report is laid out off screen and the relay prints it with Puppeteer; the button just
-  downloads the file. Example: [docs/session-report-example.pdf](docs/session-report-example.pdf).
+  method, tyre choice). The report is laid out off screen and the relay prints it with Puppeteer; the
+  button just downloads the file. If Puppeteer's own Chrome is missing, the relay uses the Chrome
+  installed on the computer; a failed export shows the relay's reason under the button. Example: [docs/session-report-example.pdf](docs/session-report-example.pdf).
 - **Lap by lap:** per-lap numbers (top/min/avg speed, gear changes, max and average cornering G,
   fuel used, tyre temps) and a corner × lap matrix of time lost.
 - **Braking and trail braking:** for every braked corner of the best lap: where the brake comes off
@@ -243,6 +250,13 @@ fuel does not reach them. The stint starts at the last stop that changed tyres (
 compound changed): a refuel or a drive-through keeps the tyres' age. The result per stop lap: expected loss against the best one, its 10–90%
 range against the best in the same race, and the share of races it won. Without noise the optimum
 is `k = (L − a) / 2` for `L` laps left, which the tests check.
+
+**Tyre choice** (`tyreChoiceModel.ts`). Per compound, a line through the fuel-corrected clean lap
+times against tyre age (the out-lap and laps 2% off the median left out) gives the fresh pace `p_c`
+and the loss per lap `d_c`; the wear trend gives the life `L_c`. A compound not driven is estimated
+from the best-measured one: softs 0.8% quicker with 1.5× the wear (and so 1.5× `d`, 1/1.5 of the life),
+hards 0.7% slower with 0.65× the wear. A stint of `n` laps costs `n·p_c + d_c·n(n − 1)/2`, a stop the
+pit loss plus the warm-up loss; all compound sequences and splits with 0–2 stops are searched.
 
 **Undercut chance** (`pitWindowModel.ts`). The gain of stopping `n` laps earlier, `n·d·a − warm-up`,
 is linear in the rate `d ~ N(μ, σ²)`, so `P = Φ((n·μ·a − warm-up − gap) / (n·a·σ))`.

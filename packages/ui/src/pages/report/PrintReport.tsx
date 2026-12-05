@@ -13,6 +13,9 @@ import useSetupEvidence from 'src/modules/carSetup/useSetupEvidence';
 import { useActiveSetup } from 'src/modules/carSetup/setupSheets';
 import { useCarProfile } from 'src/modules/carProfile/carProfile';
 import { useWeather } from 'src/modules/weather/manualWeather';
+import useTyreChoice from 'src/pages/analysis/tyreChoice/useTyreChoice';
+import { planText } from 'src/pages/analysis/tyreChoice/tyreChoiceFunctions';
+import { COMPOUND_KEYS } from 'src/pages/analysis/tyreChoice/tyreChoiceConstants';
 import { buildSessionReport, TImprovement } from '~@engines/racingMath/sessionReportModel';
 import {
 	balanceState,
@@ -99,6 +102,7 @@ const PrintReport: FC<PrintReportProps> = props => {
 		[evidence, profile.wheelbaseM],
 	);
 	const createdAt = useMemo(() => new Date(), []);
+	const tyreChoice = useTyreChoice();
 
 	const trackTitle = session?.track ?? session?.title ?? t('print.unknownTrack');
 	const fileTitle = `${t('print.title')} · ${trackTitle} · ${createdAt
@@ -577,6 +581,59 @@ const PrintReport: FC<PrintReportProps> = props => {
 					))}
 				</ul>
 			</section>
+
+			{tyreChoice.choice && (
+				<section className={classes.section}>
+					<h2>{t('tyres.title')}</h2>
+					{tyreChoice.choice.plans[0] && (
+						<p className={classes.text}>
+							{t(
+								'tyres.best',
+								tyreChoice.raceLaps,
+								planText(t, tyreChoice.choice.plans[0]),
+							)}
+						</p>
+					)}
+					<table className={classes.table}>
+						<thead>
+							<tr>
+								<th>{t('tyres.compound')}</th>
+								<th>{t('tyres.pace')}</th>
+								<th>{t('tyres.rate')}</th>
+								<th>{t('tyres.life')}</th>
+								<th>{t('tyres.source')}</th>
+							</tr>
+						</thead>
+						<tbody>
+							{tyreChoice.choice.compounds.map(model => (
+								<tr key={model.compound}>
+									<td>{t(COMPOUND_KEYS[model.compound])}</td>
+									<td>{`${model.paceS.toFixed(2)} s`}</td>
+									<td>{`+${model.rateS.toFixed(3)} s`}</td>
+									<td>
+										{model.lifeLaps === null
+											? '—'
+											: t('tyres.lifeLaps', model.lifeLaps)}
+									</td>
+									<td>
+										{model.isMeasured
+											? t('tyres.measured', model.laps)
+											: t('tyres.estimated')}
+									</td>
+								</tr>
+							))}
+						</tbody>
+					</table>
+					<ul className={classes.list}>
+						{tyreChoice.choice.plans.map(plan => (
+							<li key={plan.stints.map(stint => stint.compound).join('-')}>
+								{planText(t, plan)}
+								{plan.gapS > 0 ? ` · +${plan.gapS.toFixed(1)} s` : ''}
+							</li>
+						))}
+					</ul>
+				</section>
+			)}
 
 			<section className={classes.section}>
 				<h2>{t('print.section.method')}</h2>
