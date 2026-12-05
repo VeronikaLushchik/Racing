@@ -596,6 +596,8 @@
 	<entry key="upload.filesSubtitle">Одна сесія за раз. Сесії рекордера потрібні session.json і frames.bin разом.</entry>
 	<entry key="upload.dropTitle">Перетягни файли сюди або натисни, щоб вибрати</entry>
 	<entry key="upload.dropHint">.csv · .tsv · .csv.gz · session.json + frames.bin · .ndjson.gz, до 512 МБ</entry>
+	<entry key="upload.dropRelease">Відпусти, щоб додати файли</entry>
+	<entry key="upload.removeFile">Прибрати {0}</entry>
 	<entry key="upload.kind.session">сесія рекордера</entry>
 	<entry key="upload.kind.frames">кадри рекордера</entry>
 	<entry key="upload.kind.csv">CSV-лог</entry>

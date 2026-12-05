@@ -8,7 +8,7 @@ import Field from '~@ui/Field/Field';
 import PageContent from '~@ui/PageContent/PageContent';
 import Panel from '~@ui/Panel/Panel';
 import ChannelList from './ChannelList';
-import DropZone from './DropZone';
+import DropZone from './dropZone/DropZone';
 import PastUploads from './PastUploads';
 
 import useTranslation from '~@engines/translations/useTranslation';

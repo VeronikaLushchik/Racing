@@ -25,7 +25,7 @@ is in [docs/race-telemetry-uk.pdf](docs/race-telemetry-uk.pdf).
 
 | Source | Where the data comes from | What you get |
 | --- | --- | --- |
-| **Gran Turismo 7** | PS5/PS4 in the same LAN. The relay sends a heartbeat to UDP 33739 and decrypts the Salsa20 packets arriving on 33740 (~60 Hz). | Speed, RPM, gear, pedals, steering, position, wheel speeds, suspension travel, tyre temps (one per tyre), water/oil temps, fuel, laps. G-forces and lap distance are derived. |
+| **Gran Turismo 7** | PS5/PS4 in the same LAN. The relay sends a heartbeat to UDP 33739 and decrypts the Salsa20 packets arriving on 33740 (~60 Hz). | Speed, RPM, gear, pedals, steering, position, wheel speeds, suspension travel, yaw rate, tyre temps (one per tyre), water/oil temps, fuel, laps. G-forces and lap distance are derived. |
 | **Formula 1, real races** | [OpenF1](https://openf1.org) historical API (free, no key). One driver's race is downloaded once, cached in `data/f1/cache`, and replayed as if live. | Speed, RPM, gear, throttle, brake on/off, position on track, laps with sectors, tyre compounds, weather, the whole field with gaps. |
 | **Demo race** | Built-in race simulation: a GT3 sprint (10/20/30 laps) on a fictional 3.8 km circuit, nine rivals on their own pit strategies, weather that changes, a chequered flag. Plays at up to ×64, so a 20-lap race takes about half a minute. | Every channel, with the shapes and trends of real driving (see [Demo race](#demo-race)). Works anywhere. |
 | **Upload race data** | Raw files on the **Upload data** page: CSV/TSV logs (raw GT7 60 Hz loggers, MoTeC, SimHub, Second Monitor exports), the telemetry recorder's `session.json` + `frames.bin` (GT7, Assetto Corsa), or a relay recording (`.ndjson.gz`). | Every channel in the file: laps with sectors, pit stops, track map, ghost lap, the full debrief. |
@@ -63,6 +63,14 @@ it. Replays and the demo race play at up to ×64, F1 races up to ×16.
   setup change to try, with alternatives and a confidence level. An understeer gradient (°/G) fitted
   with the bicycle model, separately for slow and fast corners, tells mechanical balance from aero
   balance and gives the characteristic or critical speed.
+- **Vehicle model:** the richer the data, the richer the model. With steering only it is the bicycle
+  model above; with a yaw rate it adds the yaw response time (how long the car takes to follow the
+  wheel, slow and fast corners) and the rear stepping out on entry or exit; with suspension travel,
+  roll and pitch per G; with slip angles and tyre loads (full data, e.g. a real race log) it fits a
+  tyre curve per axle and finds the weight, weight distribution, downforce and aero balance, the
+  lateral load transfer split and which axle runs past its grip peak first. Each finding can turn
+  into setup advice (lazy turn-in, snap on entry/exit, soft roll or pitch, front or rear tyres
+  saturating).
 - **Setup sheet:** GT7-style setup per car and track, stored in the browser; advice then gives exact
   values (e.g. "ARB rear 5 → 4").
 
@@ -74,11 +82,20 @@ it. Replays and the demo race play at up to ×64, F1 races up to ×16.
   table (where the best lap lost time to your own fastest version of each corner), pedal shares
   (full throttle, braking, coasting, overlap), driving findings and a ranked "how to go faster" list.
   A banner offers the report as soon as a session ends.
+- **PDF report:** **Export PDF** on the debrief lays the whole analysis out on A4 (cover numbers,
+  priorities, lap times with fuel, tyres and wear, driving, best lap against a typical lap, corners,
+  track and lines, trail braking, balance and setup advice, vehicle model, setup sheet, conditions,
+  method) and the relay prints it to a PDF with Puppeteer; it downloads by itself. **Print** opens the
+  browser's dialog as a fallback. Example: [docs/session-report-example.pdf](docs/session-report-example.pdf).
 - **Lap by lap:** per-lap numbers (top/min/avg speed, gear changes, max and average cornering G,
   fuel used, tyre temps) and a corner × lap matrix of time lost.
 - **Braking and trail braking:** for every braked corner of the best lap: where the brake comes off
   against the apex, how much of the braking is done while turning, how fast the pedal is released,
   and how the lap that drove that corner fastest did it.
+- **Track map with lines:** the road is estimated from the clean laps (no source sends track limits:
+  centre = mean path, width = how far the laps spread plus a margin, at least 12 m) and drawn with its
+  edges; on top the line of the chosen lap, the best lap, or all clean laps. A table lists where the
+  lap's line was furthest from the best lap's (m right or left). Zoom with the wheel, drag to pan.
 - **Lap against lap:** ghost lap overlay by distance with a delta trace and a corner-by-corner insight
   table, plus a track map coloured by where time is gained or lost.
 - **Timing:** laps, sectors and the field with gaps.
@@ -96,8 +113,10 @@ it. Replays and the demo race play at up to ×64, F1 races up to ×16.
 | ![Track map](docs/screenshots/track-map.png) | ![Pit window](docs/screenshots/pit-window.png) |
 | **Tyre degradation** | **Weather** |
 | ![Tyre degradation](docs/screenshots/tyre-degradation.png) | ![Weather](docs/screenshots/weather-demo.png) |
-| **Understeer gradient and setup advice** | |
-| ![Setup advice](docs/screenshots/setup-gradient.png) | |
+| **Understeer gradient and setup advice** | **Vehicle model (full data)** |
+| ![Setup advice](docs/screenshots/setup-gradient.png) | ![Vehicle model](docs/screenshots/vehicle-model.png) |
+| **Road and driving lines** | **PDF report** |
+| ![Track lines](docs/screenshots/track-lines.png) | ![PDF report](docs/screenshots/report-pdf.png) |
 
 ### Data source
 
@@ -106,8 +125,8 @@ changed on the Driver page.
 
 ### Upload data
 
-A page of its own for raw race data. Drop the files (or click to choose); the page shows what each
-file looks like, uploads with a progress bar and then reports what the relay found: valid laps, best
+A page of its own for raw race data. Drag the files onto the field (corner marks light up) or click
+it to choose; each file shows as a card with its type, what the page thinks it is and its size, uploads with a progress bar and then reports what the relay found: valid laps, best
 lap, pit laps, track length, samples, and which channels the file has, each with what it fills on the
 dashboards (hover a channel). **Watch on the Driver page** replays it at the chosen speed, **Open the
 analysis** plays it at ×64 straight into the Analyst page. Earlier uploads are listed and open again
@@ -118,7 +137,8 @@ How raw logs are read:
 - **CSV / TSV** with a header row; metadata lines above it (`Venue,Magione`), a units row under it and
   units in brackets (`Speed [km/h]`) are understood, and so is gzip. Column names are matched by
   aliases (`t_s`/`time`, `speed_ms`/`speed`, `x`/`z` or `x`/`y`, `last_lap_ms`, `tyre_fl`,
-  `wheel_fl`…), units by name or size: pedals as 0–1, % or 0–255 bytes, yaw rate in °/s or rad/s.
+  `wheel_fl`…), units by name or size: pedals as 0–1, % or 0–255 bytes, yaw rate in °/s or rad/s, slip
+  angles in ° or rad, tyre loads in N or kg.
 - **Laps** come from the lap counter, the lap position, or, without one, from where the car crosses
   the line: a log that starts and ends on the line keeps its first and last laps, and a single closed
   lap logged with the counter at 0 (a teammate's best lap) counts as lap 1.
@@ -198,6 +218,26 @@ ratio, every steady sample (no brake, |a_y| ≥ 0.15 G) goes into a least square
 one. Springs and bars act at every speed and wings grow with `v²`, so when `K` in fast corners is
 0.5 °/G or more away from slow corners, the advice moves the aero balance instead of the bars.
 
+**Yaw response: dynamic bicycle model** (`vehicleDynamicsModel.ts`). The yaw rate follows the
+steady-state value with a first-order lag, `τ·ṙ + r = r_ss`. The input is the steering rate times speed
+(`v·δ̇`, what the steady model turns into yaw acceleration) and the output the yaw acceleration
+corrected for the change of speed (`ṙ − r·v̇/v`). Cross- and auto-correlation over ±0.6 s give the
+impulse response, and `τ` is the grid value whose first-order response fits it best. Above 0.2 s the
+car is lazy on turn-in. Sideslip rate `β̇ = a_y/v − r` (only with a measured G sensor) shows the rear
+stepping out.
+
+**Roll, pitch and load transfer.** Roll per G is the left–right suspension difference against lateral
+G; dive and squat per G come from a regression on longitudinal G and `v²`, so downforce squat is not
+counted as pitch. With tyre loads: `ΣFz = W + k·v²` and the front share give weight, weight
+distribution, downforce at 200 km/h and aero balance; the slopes of the left–right load difference
+per axle against lateral G give the lateral load transfer distribution (LLTD).
+
+**Tyre model: Magic Formula** (with slip angles and tyre loads). Per axle, the friction used
+`μ = |a_y|·m·g·share / Fz` against slip angle is fitted with `μ = D·sin(C·atan(B·α))`, `C = 1.9`;
+the peak slip is searched on a grid and `D` comes in closed form. The share of hard-cornering samples
+past the peak shows which axle saturates first; the slope of `α_f − α_r` against G is the understeer
+gradient measured at the tyres.
+
 ## How laps are kept honest
 
 - **Distance grid.** Every completed lap is resampled every 2 m of lap distance, so laps can be
@@ -230,6 +270,9 @@ Open the dashboard, pick a source on **Data source** and press **Start**.
   `npm run f1:fetch -w @racing/relay -- --year 2024`, then `-- --session <key> --driver <number>`.
 - **Demo race:** pick the race length and speed on the **Demo race** card; at ×64 a 20-lap race is
   over in about 30 s and the session report is ready.
+- **PDF report:** `npm install` downloads Chrome for Puppeteer (about 170 MB, once). If that was
+  skipped, run `npx puppeteer browsers install chrome` in `packages/relay`, or point
+  `PUPPETEER_EXECUTABLE_PATH` at an installed Chrome / Chromium.
 - **Raw data:** open **Upload data**, drop a CSV log, `session.json` + `frames.bin`, or a `.ndjson.gz`.
   The relay converts it into a recording in `data/sessions` (listed under **Uploaded before** and
   **Replay**). The relay also answers `GET /api/imports` with the list of uploads.
@@ -241,7 +284,8 @@ Open the dashboard, pick a source on **Data source** and press **Start**.
 packages/
   shared/   telemetry and protocol typings shared by relay and UI
   relay/    sources (gt7, openf1, mock, replay, fileImport), lap tracker, recorder,
-            HTTP (/api/imports, /api/recordings, /api/f1/*) + WebSocket server
+            HTTP (/api/imports, /api/recordings, /api/f1/*, /api/report/pdf) + WebSocket server,
+            PDF printing with Puppeteer (report/pdfRenderer)
   ui/       React 18 + TypeScript dashboard: pagesConfig, SCSS modules, react-query v3,
             react-router v5, ECharts 5, XML translations (en, uk)
 docs/       project description (PDF) and screenshots
@@ -259,8 +303,12 @@ Key places:
   it on their own timer, React subscribes only to throttled values.
 - `ui/src/engines/racingMath/` — all the maths, as pure functions: delta, distance resampling, lap
   quality, ghost lap and corners, track map, tyre degradation (Kalman filter), pit window, pit stop
-  simulation (Monte Carlo), weather, setup advisor,
-  trail braking, lap detail and the session report.
+  simulation (Monte Carlo), weather, setup advisor, vehicle dynamics (yaw response, roll and pitch,
+  tyre model), estimated road and racing lines, trail braking, lap detail and the session report.
+- `ui/src/pages/report/` — the A4 report: laid out in the page, turned into one HTML document
+  (charts as images) and sent to the relay, which returns the PDF.
+- `ui/src/ui/common/themes.ts` — colours: Mercedes F1 team palette (Petronas teal accent, silver,
+  carbon black) and a light scheme for the printed report.
 - `ui/src/translations/{en,uk}.xml` — every UI string in both languages.
 
 ## Checks
