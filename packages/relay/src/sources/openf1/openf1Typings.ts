@@ -114,4 +114,18 @@ export interface TOf1SessionBundle {
 	pits: TOf1Pit[];
 	/** Empty when OpenF1 has no weather for the session or it could not be fetched. */
 	weather?: TOf1Weather[];
+	/** Flags, safety cars and other race control messages; empty when not fetched. */
+	raceControl?: TOf1RaceControl[];
+}
+
+export interface TOf1RaceControl {
+	date: string;
+	/** Flag, SafetyCar, Drs, CarEvent, Other. */
+	category: string;
+	/** GREEN, YELLOW, DOUBLE YELLOW, RED, CLEAR, CHEQUERED, BLUE…; null for other messages. */
+	flag: string | null;
+	/** Track, Sector, Driver. */
+	scope: string | null;
+	message: string;
+	lap_number: number | null;
 }

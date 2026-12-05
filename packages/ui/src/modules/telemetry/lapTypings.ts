@@ -21,6 +21,8 @@ export interface TLapRecord {
 	sectorsMs: number[];
 	isValid: boolean;
 	isPitLap: boolean;
+	/** Run partly behind a safety car, VSC or red flag (and so invalid for pace). */
+	isNeutralised?: boolean;
 	compound: string | null;
 	/** Grid step, m. */
 	step: number;

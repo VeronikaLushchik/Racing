@@ -23,6 +23,8 @@ let lastLapMs = -1;
 let bestLapMs = -1;
 let currentLap = 0;
 let lapStartMs = 0;
+let lastPosition: [number, number] | null = null;
+let heading: [number, number] = [0, 1];
 
 socket.on('message', (message, rinfo) => {
 	const heartbeat = message.toString();
@@ -48,16 +50,39 @@ setInterval(() => {
 	}
 	const speedMs = frame.speed / 3.6;
 	packetId += 1;
+	// Heading from the path, the body turned off it by the demo's slip angle (map frame: the
+	// right of (hx, hz) is (−hz, hx)); the body's forward axis is +Z, turned about Y.
+	if (lastPosition) {
+		const dx = frame.x - lastPosition[0];
+		const dz = frame.z - lastPosition[1];
+		const length = Math.hypot(dx, dz);
+		if (length > 0.01) heading = [dx / length, dz / length];
+	}
+	lastPosition = [frame.x, frame.z];
+	const beta = ((frame.bodySlip ?? 0) * Math.PI) / 180;
+	// Velocity runs along the path; the nose points β to the left of it.
+	const nose: [number, number] = [
+		heading[0] * Math.cos(beta) + heading[1] * Math.sin(beta),
+		heading[1] * Math.cos(beta) - heading[0] * Math.sin(beta),
+	];
+	const yawAngle = Math.atan2(nose[0], nose[1]);
 	const tyreRadius = 0.33;
 	const plain = buildGt7Plain(
 		{
 			packetId,
 			position: [frame.x, 0, frame.z],
-			velocity: [0, 0, speedMs],
+			velocity: [heading[0] * speedMs, 0, heading[1] * speedMs],
+			rotation: [0, Math.sin(yawAngle / 2), 0],
+			roadPlane: [0, 1, 0],
+			bodyHeight: frame.rideHeight ?? 0.07,
+			isTcsActive: (frame.tcActive ?? 0) > 0.5,
+			carCode: 3333,
+			rpmAlertMin: 8200,
+			rpmLimiter: 8800,
 			angularVelocity: [0, speedMs > 1 ? (frame.gLat * 9.81) / speedMs : 0, 0],
 			rpm: frame.rpm,
 			fuelLevel: frame.fuel ?? 0,
-			fuelCapacity: 100,
+			fuelCapacity: 120,
 			speedMs,
 			tyreTemps: frame.tyreTemps ?? [0, 0, 0, 0],
 			currentLap,

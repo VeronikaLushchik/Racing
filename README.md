@@ -25,13 +25,20 @@ is in [docs/race-telemetry-uk.pdf](docs/race-telemetry-uk.pdf).
 
 | Source | Where the data comes from | What you get |
 | --- | --- | --- |
-| **Gran Turismo 7** | PS5/PS4 in the same LAN. The relay sends a heartbeat to UDP 33739 and decrypts the Salsa20 packets arriving on 33740 (~60 Hz). | Speed, RPM, gear, pedals, steering, position, wheel speeds, suspension travel, yaw rate, traction control (TCS) and stability control (ASM) at work, tyre temps (one per tyre), water/oil temps, fuel, laps. No ABS flag. G-forces and lap distance are derived. |
-| **Formula 1, real races** | [OpenF1](https://openf1.org) historical API (free, no key). One driver's race is downloaded once, cached in `data/f1/cache`, and replayed as if live. | Speed, RPM, gear, throttle, brake on/off, position on track, laps with sectors, tyre compounds, weather, the whole field with gaps. |
+| **Gran Turismo 7** | PS5/PS4 in the same LAN. The relay sends a heartbeat to UDP 33739 and decrypts the Salsa20 packets arriving on 33740 (~60 Hz). | Speed, RPM, gear, pedals, clutch, steering, position, velocity and orientation (body slip angle β, roll, pitch), road plane under the car (gradient, banking), body height, wheel speeds, suspension travel, yaw rate, traction control (TCS) and stability control (ASM) at work, tyre temps (one per tyre), water/oil temps, oil pressure, turbo boost, fuel and tank size, car code, race length, shift light and rev limiter, laps. No ABS flag. G-forces and lap distance are derived. |
+| **Formula 1, real races** | [OpenF1](https://openf1.org) historical API (free, no key). One driver's race is downloaded once, cached in `data/f1/cache`, and replayed as if live. | Speed, RPM, gear, throttle, brake on/off, DRS, race control (safety car, VSC, red flag), position on track, laps with sectors, tyre compounds, weather, the whole field with gaps. |
 | **Demo race** | Built-in race simulation: a GT3 sprint (10/20/30 laps) on a fictional 3.8 km circuit, nine rivals on their own pit strategies, weather that changes, a chequered flag. Plays at up to ×64, so a 20-lap race takes about half a minute. | Every channel, with the shapes and trends of real driving (see [Demo race](#demo-race)). Works anywhere. |
 | **Upload race data** | Raw files on the **Upload data** page: CSV/TSV logs (raw GT7 60 Hz loggers, MoTeC, SimHub, Second Monitor exports), the telemetry recorder's `session.json` + `frames.bin` (GT7, Assetto Corsa), or a relay recording (`.ndjson.gz`). | Every channel in the file: laps with sectors, pit stops, track map, ghost lap, the full debrief. |
 | **Replay** | Sessions the relay recorded (live GT7, demo, imported files). | Whatever the original source had. |
 
 Each source announces its capabilities, so panels a source cannot fill are hidden or say so.
+
+**Car and track identity.** GT7 sends a car code: the car class profile and the setup sheet are
+remembered per car and picked again when that car is back on track. Another car, or two full laps
+in a row that do not match the learnt track length (another track), start a new session, so laps of
+different cars or tracks never mix. **Safety cars** (OpenF1 race control) mark the laps they touch as
+neutralised: those laps do not count for pace, degradation, consistency or track limits, and a
+safety car out now is part of every simulated race in the strategy.
 Live Assetto Corsa / ACC is not supported: on PS5 they expose no telemetry (on PC they use Windows
 shared memory, which could be added later as another source). Their recorded files can be opened.
 
@@ -52,21 +59,28 @@ it. Replays and the demo race play at up to ×64, F1 races up to ×16.
 
 ### Car
 
-- **Condition now:** tyre temperatures against the window of the car class (GT3 / F1 / Road),
-  brake temps, fuel, engine, wheel slip (locking / wheelspin) and ride height per wheel.
+- **Condition now:** tyre temperatures (and tyre pressures from logs) against the windows of the car
+  class (GT3 / F1 / Road), brake temps and brake bias, fuel with the share of the tank, engine
+  (coolant, oil, oil pressure with a low-pressure warning, turbo boost), wheel slip (locking /
+  wheelspin) and ride height per wheel, and **Body and road**: body slip angle β, roll, pitch, body
+  height, road gradient and banking, DRS, ERS battery and damage, whatever the source sends.
 - **Tyre wear:** fuel-corrected degradation per lap tracked by a Kalman filter over the stint: laps
   in traffic are dropped as outliers, a rising rate is flagged as the tyres falling off, and the
   forecast band widens the further it looks. Plus laps left before the tyres leave their
   temperature or wear window.
 - **Setup advice:** balance by corner phase (entry / mid / exit) from steering against the curvature
-  the car follows, front/rear locking, wheelspin, bottoming and tyre balance, each turned into one
+  the car follows (samples on a road banked more than 3° or steeper than 4° are left out, since
+  gravity shows up as G there), front/rear locking, wheelspin, bottoming, tyre balance and running
+  tyre pressure against the window of the car class, each turned into one
   setup change to try, with alternatives and a confidence level. An understeer gradient (°/G) fitted
   with the bicycle model, separately for slow and fast corners, tells mechanical balance from aero
   balance and gives the characteristic or critical speed.
 - **Vehicle model:** the richer the data, the richer the model. With steering only it is the bicycle
   model above; with a yaw rate it adds the yaw response time (how long the car takes to follow the
-  wheel, slow and fast corners) and the rear stepping out on entry or exit; with suspension travel,
-  roll and pitch per G; with slip angles and tyre loads (full data, e.g. a real race log) it fits a
+  wheel, slow and fast corners) and the rear stepping out on entry or exit (measured from the body slip
+  angle when the source sends one, as GT7 does); with suspension travel, roll and pitch per G, or,
+  without it, from the car's attitude with the road banking and gradient taken out; with a body
+  height, the aero platform (how far the car sits down at 200 km/h); with slip angles and tyre loads (full data, e.g. a real race log) it fits a
   tyre curve per axle and finds the weight, weight distribution, downforce and aero balance, the
   lateral load transfer split and which axle runs past its grip peak first. Each finding can turn
   into setup advice (lazy turn-in, snap on entry/exit, soft roll or pitch, front or rear tyres
@@ -77,7 +91,8 @@ it. Replays and the demo race play at up to ×64, F1 races up to ×16.
   limit is not reported as a lock-up or wheelspin (wheel speeds cannot tell the two apart); an aid
   working often gets its own advice instead: ABS → brake balance to the rear, TC → mechanical
   traction first, then a TC level lower, stability control → settle the rear on power.
-- **Setup sheet:** GT7-style setup per car and track (including the traction control level), stored
+- **Setup sheet:** GT7-style setup per car and track (including tyre pressures and the traction
+  control level), picked automatically for the car and track on screen, stored
   in the browser; advice then gives exact values (e.g. "ARB rear 5 → 4", "TC 3 → 2").
 
 ![Car page](docs/screenshots/car-page.png)
@@ -87,6 +102,11 @@ it. Replays and the demo race play at up to ×64, F1 races up to ×16.
 - **Session debrief:** best, ideal and theoretical lap, average and spread, lap-time chart, corners
   table (where the best lap lost time to your own fastest version of each corner), pedal shares
   (full throttle, braking, coasting, overlap), driving findings and a ranked "how to go faster" list.
+  Findings include **gear changes**: full-throttle upshifts well before the shift light, time on the
+  rev limiter, the limiter in top gear on most laps (gearing too short), and corners whose exit is
+  driven flat out at low revs (one gear too high). The shift light and limiter come from GT7; for
+  other sources they are estimated from the highest revs and only the early-shift and gear findings
+  are given.
   A banner offers the report as soon as a session ends.
 - **PDF report:** **Export PDF** on the debrief lays the whole analysis out on A4 (cover numbers,
   priorities, lap times with fuel, tyres and wear, driving, best lap against a typical lap, corners,
@@ -111,7 +131,9 @@ it. Replays and the demo race play at up to ×64, F1 races up to ×16.
 - **Timing:** laps, sectors and the field with gaps.
 - **Race strategy:** pit window (where you rejoin after a stop, clear air or traffic), the undercut
   against the car ahead with the chance it works, a Monte Carlo simulation of the rest of the race
-  that picks the best lap to stop (with safety cars), and weather: OpenF1 readings, demo weather, or manual input for GT7, with the
+  that picks the best lap to stop (with safety cars; a safety car out now is certain in every run; the
+  fuel in the car rules out stops it cannot reach, and staying out when it does not last), laps left
+  from the race length the source gives, and weather: OpenF1 readings, demo weather, or manual input for GT7, with the
   track temperature trend and what it means for tyres.
 
 ![Session debrief](docs/screenshots/analyst-debrief.png)
@@ -150,6 +172,8 @@ How raw logs are read:
   `wheel_fl`…), units by name or size: pedals as 0–1, % or 0–255 bytes, yaw rate in °/s or rad/s, slip
   angles in ° or rad, tyre loads in N or kN, suspension in m, cm or mm. Aid activity columns
   (`abs_active`, `tc_active`, `asm_active`…) are read as on/off or a strength.
+  Tyre pressures (`tyre_pressure_fl`… in psi, bar or kPa, to kPa), brake bias (`brake_bias`, 0–1 or %
+  front), ERS store, damage, turbo boost and oil pressure are read when present.
 - **Laps** come from the lap counter, the lap position, or, without one, from where the car crosses
   the line: a log that starts and ends on the line keeps its first and last laps, and a single closed
   lap logged with the counter at 0 (a teammate's best lap) counts as lap 1.
@@ -213,7 +237,10 @@ with the same random draws (common random numbers): pace and rate from `N(x, P)`
 noise `N(0, R)`, and a safety car that starts on a green lap with probability λ and lasts 2–4 laps.
 Stopping after `k` laps with tyres `a` laps old, lap `j` costs `pace + rate·j` on the old set and
 `pace + rate·(j − k − a)` plus the warm-up loss on the new one. The stop costs the pit loss, or half
-of it under a safety car. The result per stop lap: expected loss against the best one, its 10–90%
+of it under a safety car. A safety car on track now neutralises the next 2 laps (VSC: 1) in every
+race. With fuel data, stops later than the fuel lasts and the no-stop option are dropped when the
+fuel does not reach them. The stint starts at the last stop that changed tyres (wear went down or the
+compound changed): a refuel or a drive-through keeps the tyres' age. The result per stop lap: expected loss against the best one, its 10–90%
 range against the best in the same race, and the share of races it won. Without noise the optimum
 is `k = (L − a) / 2` for `L` laps left, which the tests check.
 
@@ -234,11 +261,21 @@ steady-state value with a first-order lag, `τ·ṙ + r = r_ss`. The input is th
 (`v·δ̇`, what the steady model turns into yaw acceleration) and the output the yaw acceleration
 corrected for the change of speed (`ṙ − r·v̇/v`). Cross- and auto-correlation over ±0.6 s give the
 impulse response, and `τ` is the grid value whose first-order response fits it best. Above 0.2 s the
-car is lazy on turn-in. Sideslip rate `β̇ = a_y/v − r` (only with a measured G sensor) shows the rear
-stepping out.
+car is lazy on turn-in. The rear stepping out is read from the body slip angle when the source sends
+it (GT7: the angle between the car's heading, from its orientation quaternion, and its velocity; the
+rear axle slip angle `α_r ≈ b·κ − β·sign(a_y)` (b ≈ 1.35 m) on entry or exit is 3° more than the
+median the car holds mid-corner, since a car at the limit always runs some rear slip), else from the yaw rate against a measured
+G sensor (`r − a_y/v` above 2 °/s).
+
+**Gear changes** (`gearShiftModel.ts`). On the 2 m grid an upshift is a step of the rounded gear
+under full throttle; the revs just before it are compared with the shift light (early: below 90%).
+Revs at 98.5% of the limiter or more under full throttle count as time on the limiter, and a run of
+40 m or more on it in top gear means the gearing is too short. After each apex the first full-throttle
+point below 55% of the shift light in second gear or higher, on most laps, means one gear too high.
 
 **Roll, pitch and load transfer.** Roll per G is the left–right suspension difference against lateral
-G; dive and squat per G come from a regression on longitudinal G and `v²`, so downforce squat is not
+G, or, without suspension data, the body roll angle minus the road banking against lateral G (pitch
+likewise, minus the gradient). Body height against `v²` and longitudinal G gives the aero platform; dive and squat per G come from a regression on longitudinal G and `v²`, so downforce squat is not
 counted as pitch. With tyre loads: `ΣFz = W + k·v²` and the front share give weight, weight
 distribution, downforce at 200 km/h and aero balance; the slopes of the left–right load difference
 per axle against lateral G give the lateral load transfer distribution (LLTD).
@@ -258,7 +295,10 @@ gradient measured at the tyres.
   average speed above the top speed (a reset) is not a lap and is dropped. Laps cut by a return to the
   pits are invalid; laps that start in the pit lane are pit laps. Clean laps (valid, not pit, within 107%
   of the best) drive pace and consistency numbers.
-- **Persistence.** Laps survive a page reload (IndexedDB, last 10 sessions). Learned track outlines
+- **Neutralised and cut laps.** Laps behind a safety car, VSC or red flag are invalid for pace but not
+  counted as track limits; neither are pit laps.
+- **Persistence.** Laps survive a page reload (IndexedDB, last 10 sessions), with the best lap and the
+  live delta reference restored from them. Learned track outlines
   are kept per game in `localStorage`, picked by track name or by the shape of the last 8 s of driving.
 
 ## Run it
@@ -333,4 +373,6 @@ npm run format
 ## Not verified yet
 
 GT7 field offsets follow community reverse engineering and were tested with the fake console and
-recorder files, not a live PS5 dump; setup advice thresholds may need tuning on real driving.
+recorder files, not a live PS5 dump; that includes the orientation, road plane, clutch, shift light
+and TCS/ASM flags added last. Setup advice thresholds and the tyre pressure windows of the car
+classes may need tuning on real driving.

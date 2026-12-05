@@ -8,7 +8,7 @@ export interface TSetupRow {
 }
 
 export interface TSetupGroup {
-	key: 'suspension' | 'aero' | 'differential' | 'brakes' | 'aids';
+	key: 'suspension' | 'tyres' | 'aero' | 'differential' | 'brakes' | 'aids';
 	rows: TSetupRow[];
 }
 
@@ -25,6 +25,10 @@ export const SETUP_GROUPS: TSetupGroup[] = [
 			{ key: 'camber', front: 'camberF', rear: 'camberR' },
 			{ key: 'toe', front: 'toeF', rear: 'toeR' },
 		],
+	},
+	{
+		key: 'tyres',
+		rows: [{ key: 'tyrePressure', front: 'tyrePressureF', rear: 'tyrePressureR' }],
 	},
 	{ key: 'aero', rows: [{ key: 'downforce', front: 'downforceF', rear: 'downforceR' }] },
 	{

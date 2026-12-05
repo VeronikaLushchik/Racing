@@ -46,6 +46,10 @@ export const LAZY_TAU_S = 0.2;
 /** Roll gradient that counts as soft, ° per G; front dive per G of braking that counts as soft, mm. */
 export const SOFT_ROLL_DEG = 1.2;
 export const SOFT_PITCH_MM = 25;
+/** Rear stepping out, measured: body slip against the turn this far beyond mid-corner, °. */
+export const SNAP_BETA_DEG = 3;
+/** CG to rear axle for the rear slip angle from β: half a typical wheelbase, m. */
+const REAR_ARM_M = 1.35;
 /** Track width used to turn height difference into roll angle, m. */
 const TRACK_WIDTH_M = 1.6;
 /** Magic Formula shape factor (slick tyre). */
@@ -245,8 +249,22 @@ export interface TDynamicsEvidence {
 	level: TModelLevel;
 	/** Yaw response time per speed band; null with too few samples or without yaw rate. */
 	yaw: Record<TYawBand, TYawResponse | null>;
-	/** Share of hard-corner samples with the rear stepping out, per phase; null without a G sensor. */
-	sideslip: { samples: number; entry: number; exit: number } | null;
+	/**
+	 * Share of hard-corner samples with the rear stepping out, per phase. Measured from the body
+	 * slip angle when the source sends one, else from yaw rate against a G sensor; null without.
+	 */
+	sideslip: {
+		samples: number;
+		entry: number;
+		exit: number;
+		isMeasured: boolean;
+		/** Mean |body slip| in hard corners, °; null without a body slip angle. */
+		meanBetaDeg: number | null;
+	} | null;
+	/** Body roll and pitch angles per G from the car's attitude (road slope taken out). */
+	attitude: { samples: number; rollDegPerG: number; pitchDegPerG: number | null } | null;
+	/** Aero platform: how far the body drops at 200 km/h from downforce, mm. */
+	platform: { samples: number; dropAt200Mm: number } | null;
 	/** Roll of each axle, ° per G (from suspension heights). */
 	roll: { samples: number; frontDegPerG: number; rearDegPerG: number } | null;
 	/** Front dive per G of braking and rear squat per G of acceleration, mm. */
@@ -281,6 +299,16 @@ export class DynamicsCollector {
 		fast: new YawCorrelator(),
 	};
 	private sideslip = { samples: 0, entry: 0, exit: 0 };
+	/** Phase (0 entry, 1 mid, 2 exit) and body slip against the turn (°), hard corners. */
+	private readonly betaRows = new TupleBuffer(2);
+	private betaSum = 0;
+	private betaCount = 0;
+	/** gLat, body roll against the road (°). */
+	private readonly attitudeRollRows = new TupleBuffer(2);
+	/** gLong, body pitch against the road (°). */
+	private readonly attitudePitchRows = new TupleBuffer(2);
+	/** v², gLong, body height (m). */
+	private readonly platformRows = new TupleBuffer(3);
 	/** gLat, front height diff, rear height diff (m). */
 	private readonly rollRows = new TupleBuffer(3);
 	/** v², gLong, front height, rear height (m); v² takes the aero squat out of the pitch. */
@@ -297,6 +325,8 @@ export class DynamicsCollector {
 		this.hasTyres = false;
 		this.last = null;
 		this.sideslip = { samples: 0, entry: 0, exit: 0 };
+		this.betaSum = 0;
+		this.betaCount = 0;
 		YAW_BANDS.forEach(band => this.yawCorrelators[band].clear());
 		[
 			this.rollRows,
@@ -304,6 +334,10 @@ export class DynamicsCollector {
 			this.weightRows,
 			this.transferRows,
 			this.cornerRows,
+			this.attitudeRollRows,
+			this.attitudePitchRows,
+			this.platformRows,
+			this.betaRows,
 		].forEach(buffer => buffer.clear());
 	}
 
@@ -343,6 +377,36 @@ export class DynamicsCollector {
 				this.sideslip.samples += 1;
 				if (stepOut > SNAP_DPS && phase === 'entry') this.sideslip.entry += 1;
 				if (stepOut > SNAP_DPS && phase === 'exit') this.sideslip.exit += 1;
+			}
+		}
+
+		// β > 0 when the car travels to the right of its nose. Turning right (gLat > 0) the
+		// travel points into the corner, so β·sign(gLat) going negative is the rear sliding out.
+		// A car at the limit always runs some rear slip angle, so the step-out is judged against
+		// the body slip the same car holds mid-corner (see summary).
+		const beta = frame.bodySlip ?? null;
+		if (beta !== null && speedMs > 10 && Math.abs(frame.gLat) >= CORNER_G) {
+			const phaseCode = phase === 'entry' ? 0 : phase === 'mid' ? 1 : 2;
+			// Slip angle at the rear axle: the geometry alone points the CG into the turn by
+			// b·κ (more at low speed), which is not the rear letting go.
+			const curvature = Math.abs((frame.gLat * G) / (speedMs * speedMs));
+			const rearSlip = REAR_ARM_M * curvature * RAD_TO_DEG - beta * Math.sign(frame.gLat);
+			this.betaRows.push(phaseCode, rearSlip);
+			this.betaSum += Math.abs(beta);
+			this.betaCount += 1;
+		}
+
+		if (frame.speed >= MIN_SPEED_KMH) {
+			const bank = frame.roadBank ?? 0;
+			const grade = frame.roadGrade ?? 0;
+			if (frame.roll != null && Math.abs(frame.gLong) < 0.2) {
+				this.attitudeRollRows.push(frame.gLat, frame.roll - bank);
+			}
+			if (frame.pitch != null && Math.abs(frame.gLat) < 0.3) {
+				this.attitudePitchRows.push(frame.gLong, frame.pitch - grade);
+			}
+			if (frame.rideHeight != null && Math.abs(frame.gLat) < 0.3) {
+				this.platformRows.push(speedMs * speedMs, frame.gLong, frame.rideHeight);
 			}
 		}
 
@@ -392,6 +456,32 @@ export class DynamicsCollector {
 				);
 			}
 		}
+	}
+
+	/** Share of entry and exit samples sliding further than the mid-corner body slip. */
+	private betaStepOut(): { samples: number; entry: number; exit: number; meanBetaDeg: number } {
+		const mid: number[] = [];
+		const all: number[] = [];
+		this.betaRows.forEach(row => {
+			all.push(row[1]);
+			if (row[0] === 1) mid.push(row[1]);
+		});
+		const pool = (mid.length >= 30 ? mid : all).sort((a, b) => a - b);
+		const baseline = pool[Math.floor(pool.length / 2)];
+		let entry = 0;
+		let exit = 0;
+		this.betaRows.forEach(row => {
+			if (row[1] <= baseline + SNAP_BETA_DEG) return;
+			if (row[0] === 0) entry += 1;
+			if (row[0] === 2) exit += 1;
+		});
+		const samples = this.betaRows.count;
+		return {
+			samples,
+			entry: entry / samples,
+			exit: exit / samples,
+			meanBetaDeg: this.betaSum / this.betaCount,
+		};
 	}
 
 	summary(): TDynamicsEvidence {
@@ -472,17 +562,54 @@ export class DynamicsCollector {
 		}
 
 		const level: TModelLevel = this.hasTyres ? 'full' : this.hasYaw ? 'dynamic' : 'steering';
-		return {
-			level,
-			yaw,
-			sideslip:
-				this.measuredG && this.hasYaw && this.sideslip.samples > 0
+		// The measured body slip angle beats the yaw-rate estimate when the source sends it.
+		const sideslip: TDynamicsEvidence['sideslip'] =
+			this.betaRows.count > 0
+				? { ...this.betaStepOut(), isMeasured: true }
+				: this.measuredG && this.hasYaw && this.sideslip.samples > 0
 					? {
 							samples: this.sideslip.samples,
 							entry: this.sideslip.entry / this.sideslip.samples,
 							exit: this.sideslip.exit / this.sideslip.samples,
+							isMeasured: false,
+							meanBetaDeg: null,
 						}
-					: null,
+					: null;
+
+		const attitudeRoll = fitLine(this.attitudeRollRows, 0, 1);
+		const attitudePitch = fitLine(this.attitudePitchRows, 0, 1);
+		const attitude =
+			attitudeRoll && attitudeRoll.n >= MIN_DYNAMICS_SAMPLES.roll
+				? {
+						samples: attitudeRoll.n,
+						rollDegPerG: Math.abs(attitudeRoll.b),
+						pitchDegPerG:
+							attitudePitch && attitudePitch.n >= MIN_DYNAMICS_SAMPLES.pitch
+								? Math.abs(attitudePitch.b)
+								: null,
+					}
+				: null;
+
+		// Height = h₀ + a·v² + p·gLong: a·v² at 200 km/h is the drop from downforce.
+		// Without braking and acceleration in the samples, height against v² alone.
+		const platformFit = fitLinear(this.platformRows, 2, [0, 1]);
+		const speedOnly = platformFit ? null : fitLine(this.platformRows, 0, 2);
+		const aeroSlope = platformFit ? platformFit.coef[1] : (speedOnly?.b ?? null);
+		const platformSamples = platformFit?.n ?? speedOnly?.n ?? 0;
+		const platform =
+			aeroSlope !== null && platformSamples >= MIN_DYNAMICS_SAMPLES.pitch
+				? {
+						samples: platformSamples,
+						dropAt200Mm: Math.max(0, -aeroSlope * (200 / 3.6) ** 2 * 1000),
+					}
+				: null;
+
+		return {
+			level,
+			yaw,
+			sideslip,
+			attitude,
+			platform,
 			roll,
 			pitch,
 			weight,

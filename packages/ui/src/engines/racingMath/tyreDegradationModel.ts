@@ -108,6 +108,8 @@ export interface TDegradationResult {
 	/** The rate rose by more than `CLIFF_RATE_S`: the tyres are falling off. */
 	isCliff: boolean;
 	fuelPerLapL: number | null;
+	/** Fuel when the last lap ended, L; null without fuel data. */
+	fuelNowL: number | null;
 	forecast: TForecastLap[];
 	temperature: TWheelTrend[] | null;
 	wear: TWheelTrend[] | null;
@@ -131,14 +133,29 @@ export const fitLine = (xs: number[], ys: number[]): TLinearFit => {
 	return { slope, intercept, sigma, meanX, sxx, count };
 };
 
+/** Wear must drop by this much after a stop to count as fresh tyres (0..1). */
+const FRESH_WEAR_DROP = 0.02;
+
+/** Whether the stop on `pit` put new tyres on, as far as the data can tell. */
+const changedTyres = (pit: TLapRecord, next: TLapRecord | undefined): boolean => {
+	if (!next) return true;
+	if (pit.compound && next.compound && pit.compound !== next.compound) return true;
+	const before = pit.tyreWearEnd;
+	const after = next.tyreWearEnd;
+	if (!before || !after) return true;
+	// A refuel or a drive-through leaves the wear where it was.
+	const mean = (wear: number[]) => wear.reduce((sum, value) => sum + value, 0) / wear.length;
+	return mean(after) < mean(before) - FRESH_WEAR_DROP;
+};
+
 /**
- * Laps of the current stint: everything after the last pit lap. The out-lap itself and
- * invalid laps stay in the stint (they age the tyres) but are not used for the fit.
+ * Laps of the current stint: everything after the last pit lap that changed tyres. The out-lap
+ * itself and invalid laps stay in the stint (they age the tyres) but are not used for the fit.
  */
 export const currentStint = (records: TLapRecord[]): { lap: TLapRecord; tyreAge: number }[] => {
 	let start = 0;
 	records.forEach((record, i) => {
-		if (record.isPitLap) {
+		if (record.isPitLap && changedTyres(record, records[i + 1])) {
 			start = i + 1;
 		}
 	});
@@ -304,6 +321,7 @@ export const modelDegradation = (
 		rateChangeS,
 		isCliff: rateChangeS >= CLIFF_RATE_S,
 		fuelPerLapL,
+		fuelNowL: lastRecord.fuelEnd,
 		forecast,
 		temperature: hasTemps
 			? [0, 1, 2, 3].map(wheel =>

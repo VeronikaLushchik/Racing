@@ -2,12 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 
 const base = '../.test-dist/ui/src/engines/racingMath';
-const {
-	buildDistanceGrid,
-	resampleByDistance,
-	valueAtDistance,
-	lapDistanceScale,
-} = require(
+const { buildDistanceGrid, resampleByDistance, valueAtDistance, lapDistanceScale } = require(
 	`${base}/distanceResampling`,
 );
 const { findCorners, compareLaps, describeCorner, buildDeltaSeries } = require(

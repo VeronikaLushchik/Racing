@@ -2,14 +2,16 @@ import dgram from 'dgram';
 
 import { GT7_RECEIVE_PORT, GT7_SEND_PORT, TSourceOptions } from '@racing/shared';
 
-import { LapTracker } from '../../pipeline/lapTracker';
+import { LapTracker, MIN_LAP_MS } from '../../pipeline/lapTracker';
 import { TSourceSink, TTelemetrySource } from '../sourceTypings';
 import { GT7_HEARTBEAT_INTERVAL_MS, GT7_HEARTBEATS, GT7_SILENCE_TIMEOUT_MS } from './gt7Constants';
 import { Gt7Normalizer } from './gt7Normalizer';
-import { decryptGt7Any, parseGt7 } from './gt7Packet';
+import { decryptGt7Any, parseGt7, TGt7Packet } from './gt7Packet';
 
 /** Packet B adds the steering angle to A; consoles that only know A still answer with A. */
 const HEARTBEAT = 'B' as const;
+/** A lap this far off the learnt track length does not belong to that track. */
+const TRACK_CHANGE_SHARE = 0.15;
 
 /** Live Gran Turismo 7 telemetry from a PlayStation in the same local network. */
 export class Gt7Source implements TTelemetrySource {
@@ -22,7 +24,7 @@ export class Gt7Source implements TTelemetrySource {
 	private lastPacketId = -1;
 	private isStreaming = false;
 	private trackLength: number | null = null;
-	private readonly sessionId = `gt7-${Date.now()}`;
+	private sessionId = `gt7-${Date.now()}`;
 
 	constructor(
 		private readonly sink: TSourceSink,
@@ -77,6 +79,7 @@ export class Gt7Source implements TTelemetrySource {
 			track: null,
 			driver: 'You',
 			trackLength: this.trackLength,
+			...this.meta,
 			capabilities: {
 				isLive: true,
 				hasSteering: true,
@@ -94,8 +97,45 @@ export class Gt7Source implements TTelemetrySource {
 				hasTcActivity: true,
 				hasStabilityActivity: true,
 				hasEngineTemps: true,
+				hasBodySlip: true,
+				hasAttitude: true,
+				hasRoadPlane: true,
+				hasRideHeight: true,
+				hasClutch: true,
 			},
 		});
+	}
+
+	/** Car and race facts from the packet; the session is sent again when they change. */
+	private meta: {
+		carId: string | null;
+		fuelCapacity: number | null;
+		totalLaps: number | null;
+		shiftRpm: number | null;
+		rpmLimit: number | null;
+	} = { carId: null, fuelCapacity: null, totalLaps: null, shiftRpm: null, rpmLimit: null };
+
+	private updateMeta(packet: TGt7Packet): void {
+		const next = {
+			carId: packet.carCode > 0 ? `gt7:${packet.carCode}` : null,
+			// Electric cars report 100 (a battery share), not litres.
+			fuelCapacity: packet.fuelCapacity > 0 ? packet.fuelCapacity : null,
+			totalLaps: packet.totalLaps > 0 ? packet.totalLaps : null,
+			shiftRpm: packet.rpmAlertMin > 0 ? packet.rpmAlertMin : null,
+			rpmLimit: packet.rpmLimiter > 0 ? packet.rpmLimiter : null,
+		};
+		const changed = (Object.keys(next) as (keyof typeof next)[]).some(
+			key => next[key] !== this.meta[key],
+		);
+		if (changed) {
+			// Another car is another session: its laps, track length and setup evidence must not
+			// mix with the last car's (GT7 sends no event for leaving a race).
+			const isNewCar =
+				this.meta.carId !== null && next.carId !== null && next.carId !== this.meta.carId;
+			if (isNewCar) this.resetSession();
+			this.meta = next;
+			this.emitSession();
+		}
 	}
 
 	private handleMessage(message: Buffer): void {
@@ -113,10 +153,15 @@ export class Gt7Source implements TTelemetrySource {
 
 		const frame = this.normalizer.push(packet, this.lastPacketAt);
 		if (!frame) return;
+		this.updateMeta(packet);
 		this.sink.frame(frame);
 
 		const lap = this.lapTracker.push(frame, packet.lastLapMs);
-		if (lap) {
+		if (lap && this.checkTrackChange(lap.lapTimeMs)) {
+			this.resetSession();
+			this.emitSession();
+			this.lapTracker.push(frame);
+		} else if (lap) {
 			this.sink.lap(lap);
 			// The track length comes from two laps in a row that agree: one lap alone may have
 			// been joined midway, and a restart is not a lap at all.
@@ -136,6 +181,31 @@ export class Gt7Source implements TTelemetrySource {
 
 	private lastLapDistance: number | null = null;
 	private validLapDistance: number | null = null;
+	/** Laps in a row whose length did not match the learnt track length. */
+	private lengthMismatches = 0;
+
+	/** Forgets the car's laps and the track length: a new car or a new track. */
+	private resetSession(): void {
+		this.sessionId = `gt7-${Date.now()}`;
+		this.trackLength = null;
+		this.lapTracker = new LapTracker(null);
+		this.lastLapDistance = null;
+		this.validLapDistance = null;
+		this.lengthMismatches = 0;
+	}
+
+	/**
+	 * Two full-length laps in a row that do not match the track length mean another track:
+	 * GT7 does not say which track it is, so the length is learnt again in a new session.
+	 */
+	private checkTrackChange(lapTimeMs: number): boolean {
+		const length = this.trackLength;
+		const covered = this.lastLapDistance;
+		if (!length || covered === null || lapTimeMs < MIN_LAP_MS) return false;
+		const isOff = Math.abs(covered - length) > length * TRACK_CHANGE_SHARE;
+		this.lengthMismatches = isOff ? this.lengthMismatches + 1 : 0;
+		return this.lengthMismatches >= 2;
+	}
 
 	private checkSilence(consoleIp: string): void {
 		if (this.isStreaming && Date.now() - this.lastPacketAt > GT7_SILENCE_TIMEOUT_MS) {

@@ -14,6 +14,15 @@ export interface TGt7Packet {
 	position: [number, number, number];
 	velocity: [number, number, number];
 	angularVelocity: [number, number, number];
+	/** Unit quaternion x, y, z of the body orientation. */
+	rotation: [number, number, number];
+	/** Unit normal of the road plane under the car. */
+	roadPlane: [number, number, number];
+	timeOfDayMs: number;
+	rpmAlertMin: number;
+	calculatedMaxSpeed: number;
+	clutchEngagement: number;
+	gearRatios: number[];
 	rpm: number;
 	rpmLimiter: number;
 	fuelLevel: number;
@@ -125,6 +134,13 @@ export const parseGt7 = (plain: Uint8Array): TGt7Packet => {
 			f32(O.angularVelocityY),
 			f32(O.angularVelocityZ),
 		],
+		rotation: [f32(O.rotationX), f32(O.rotationY), f32(O.rotationZ)],
+		roadPlane: [f32(O.roadPlaneX), f32(O.roadPlaneY), f32(O.roadPlaneZ)],
+		timeOfDayMs: v.getInt32(O.timeOfDayMs, true),
+		rpmAlertMin: v.getInt16(O.rpmAlertMin, true),
+		calculatedMaxSpeed: v.getInt16(O.calculatedMaxSpeed, true),
+		clutchEngagement: f32(O.clutchEngagement),
+		gearRatios: Array.from({ length: 8 }, (_, i) => f32(O.gearRatios + i * 4)),
 		rpm: f32(O.engineRpm),
 		rpmLimiter: v.getInt16(O.rpmLimiter, true),
 		fuelLevel: f32(O.fuelLevel),
@@ -183,6 +199,19 @@ export const buildGt7Plain = (
 	f32(O.angularVelocityX, ax);
 	f32(O.angularVelocityY, ay);
 	f32(O.angularVelocityZ, az);
+	const [qx, qy, qz] = p.rotation ?? [0, 0, 0];
+	f32(O.rotationX, qx);
+	f32(O.rotationY, qy);
+	f32(O.rotationZ, qz);
+	const [nx, ny, nz] = p.roadPlane ?? [0, 1, 0];
+	f32(O.roadPlaneX, nx);
+	f32(O.roadPlaneY, ny);
+	f32(O.roadPlaneZ, nz);
+	v.setInt32(O.timeOfDayMs, p.timeOfDayMs ?? 0, true);
+	v.setInt16(O.rpmAlertMin, p.rpmAlertMin ?? 0, true);
+	v.setInt16(O.calculatedMaxSpeed, p.calculatedMaxSpeed ?? 0, true);
+	f32(O.clutchEngagement, p.clutchEngagement ?? 1);
+	(p.gearRatios ?? []).forEach((ratio, i) => f32(O.gearRatios + i * 4, ratio));
 	f32(O.engineRpm, p.rpm);
 	f32(O.fuelLevel, p.fuelLevel);
 	f32(O.fuelCapacity, p.fuelCapacity);
@@ -203,7 +232,9 @@ export const buildGt7Plain = (
 	const flags =
 		(p.isOnTrack === false ? 0 : GT7_FLAGS.carOnTrack) |
 		(p.isPaused ? GT7_FLAGS.paused : 0) |
-		(p.isLoading ? GT7_FLAGS.loadingOrProcessing : 0);
+		(p.isLoading ? GT7_FLAGS.loadingOrProcessing : 0) |
+		(p.isTcsActive ? GT7_FLAGS.tcsActive : 0) |
+		(p.isAsmActive ? GT7_FLAGS.asmActive : 0);
 	v.setUint16(O.flags, flags, true);
 	v.setUint8(O.gears, ((p.suggestedGear ?? 15) << 4) | ((p.gear ?? 0) & 0x0f));
 	v.setUint8(O.throttle, Math.round((p.throttle ?? 0) * 255));

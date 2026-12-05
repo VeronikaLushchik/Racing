@@ -61,6 +61,8 @@ export const evidenceText = (t: TTranslate, advice: TSetupAdvice): string => {
 			return t('setup.evidence.rollDegPerG', advice.value.toFixed(2));
 		case 'mmPerG':
 			return t('setup.evidence.mmPerG', advice.value.toFixed(1));
+		case 'kpa':
+			return t('setup.evidence.kpa', Math.round(advice.value));
 		case 'pastPeak':
 			return t('setup.evidence.pastPeak', Math.round(advice.value * 100));
 		case 'celsius':

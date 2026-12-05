@@ -1,8 +1,15 @@
-import { TFieldEntry, TLapSummary, TTelemetryFrame, TWeatherSample } from '@racing/shared';
+import {
+	TFieldEntry,
+	TLapSummary,
+	TTelemetryFrame,
+	TTrackStatus,
+	TWeatherSample,
+} from '@racing/shared';
 
 import {
 	TOf1Interval,
 	TOf1Position,
+	TOf1RaceControl,
 	TOf1SessionBundle,
 	TOf1Stint,
 	TOf1Weather,
@@ -42,6 +49,47 @@ const interpolate = (times: Float64Array, values: Float64Array, t: number): numb
 
 const toSeconds = (value: number | string | null): number | null =>
 	typeof value === 'number' && Number.isFinite(value) ? value : null;
+
+export interface TStatusChange {
+	t: number;
+	status: TTrackStatus;
+}
+
+/**
+ * Track status over the race from race control messages: safety car and VSC from their
+ * deployment until the track is clear, a red flag until green, track-wide yellows. Sector and
+ * driver flags do not neutralise the race and are left out.
+ */
+export const trackStatusChanges = (rows: TOf1RaceControl[]): TStatusChange[] => {
+	const changes: TStatusChange[] = [];
+	const sorted = [...rows].sort((a, b) => toMs(a.date) - toMs(b.date));
+	let status: TTrackStatus = 'green';
+	const set = (t: number, next: TTrackStatus) => {
+		if (next !== status) {
+			status = next;
+			changes.push({ t, status: next });
+		}
+	};
+	for (const row of sorted) {
+		const t = toMs(row.date);
+		const message = (row.message ?? '').toUpperCase();
+		const flag = (row.flag ?? '').toUpperCase();
+		const isTrack = !row.scope || row.scope.toLowerCase() === 'track';
+		if (message.includes('VIRTUAL SAFETY CAR DEPLOYED')) set(t, 'vsc');
+		else if (message.includes('VIRTUAL SAFETY CAR ENDING')) set(t, 'green');
+		else if (message.includes('SAFETY CAR DEPLOYED')) set(t, 'sc');
+		else if (flag === 'RED' && isTrack) set(t, 'red');
+		else if ((flag === 'GREEN' || flag === 'CLEAR') && isTrack) set(t, 'green');
+		else if (message.includes('TRACK CLEAR')) set(t, 'green');
+		else if ((flag === 'YELLOW' || flag === 'DOUBLE YELLOW') && isTrack && status === 'green') {
+			set(t, 'yellow');
+		}
+	}
+	return changes;
+};
+
+/** DRS from OpenF1 car data: 10, 12, 14 open; 8 detected (within a second in a zone). */
+export const drsState = (value: number): number => (value >= 10 ? 2 : value === 8 ? 1 : 0);
 
 interface TLapWindow {
 	lap: number;
@@ -103,6 +151,9 @@ export class OpenF1Timeline {
 	private readonly positions: Map<number, TDriverSeries<TOf1Position>>;
 	private readonly weatherRows: TOf1Weather[];
 	private readonly weatherTimes: Float64Array;
+	private readonly drs: Float64Array;
+	private readonly statusChanges: TStatusChange[];
+	private readonly statusTimes: Float64Array;
 
 	constructor(private readonly bundle: TOf1SessionBundle) {
 		const car = [...bundle.carData].sort((a, b) => toMs(a.date) - toMs(b.date));
@@ -117,6 +168,9 @@ export class OpenF1Timeline {
 		);
 		this.brake = Float64Array.from(car.map(r => (r.brake >= 50 ? 1 : 0)));
 		this.gear = Float64Array.from(car.map(r => r.n_gear));
+		this.drs = Float64Array.from(car.map(r => drsState(r.drs ?? 0)));
+		this.statusChanges = trackStatusChanges(bundle.raceControl ?? []);
+		this.statusTimes = Float64Array.from(this.statusChanges.map(change => change.t));
 		this.cumulativeDistance = new Float64Array(car.length);
 		for (let i = 1; i < car.length; i += 1) {
 			const dt = (this.carTimes[i] - this.carTimes[i - 1]) / 1000;
@@ -170,7 +224,29 @@ export class OpenF1Timeline {
 			tyreWear: null,
 			fuel: null,
 			position: latest(this.positions.get(this.bundle.driverNumber), t)?.position ?? null,
+			drs: gearIndex >= 0 ? this.drs[gearIndex] : 0,
+			trackStatus: this.hasTrackStatus ? this.statusAt(t) : null,
 		};
+	}
+
+	get hasTrackStatus(): boolean {
+		return (this.bundle.raceControl ?? []).length > 0;
+	}
+
+	/** Race control state at `t`. */
+	statusAt(t: number): TTrackStatus {
+		const i = lastAtOrBefore(this.statusTimes, t);
+		return i >= 0 ? this.statusChanges[i].status : 'green';
+	}
+
+	/** Whether a safety car, VSC or red flag was out at any time in [fromMs, toMs]. */
+	private isNeutralised(fromMs: number, toMs: number): boolean {
+		const neutral = (status: TTrackStatus) =>
+			status === 'sc' || status === 'vsc' || status === 'red';
+		if (neutral(this.statusAt(fromMs))) return true;
+		return this.statusChanges.some(
+			change => change.t > fromMs && change.t <= toMs && neutral(change.status),
+		);
 	}
 
 	/** Laps that finished in (fromMs, toMs]. */
@@ -303,6 +379,7 @@ export class OpenF1Timeline {
 					isPitLap,
 					compound:
 						this.stintFor(this.bundle.driverNumber, lap.lap_number)?.compound ?? null,
+					isNeutralised: this.isNeutralised(startMs, endMs),
 				},
 			};
 		});

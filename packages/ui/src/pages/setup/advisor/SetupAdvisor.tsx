@@ -37,6 +37,7 @@ const SetupAdvisor: FC = () => {
 		() =>
 			adviseSetup(evidence, setup?.values ?? null, {
 				tyreWindowC: profile.tyreWindowC,
+				tyrePressureKpa: profile.tyrePressureKpa,
 				trackTempC: weather.trackTempC,
 				wheelbaseM: profile.wheelbaseM,
 			}),

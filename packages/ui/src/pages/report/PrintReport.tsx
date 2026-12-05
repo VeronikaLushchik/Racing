@@ -79,9 +79,13 @@ const PrintReport: FC<PrintReportProps> = props => {
 				evidence,
 				setup: setup?.values ?? null,
 				tyreWindowC: profile.tyreWindowC,
+				tyrePressureKpa: profile.tyrePressureKpa,
 				weather,
+				engine: session
+					? { shiftRpm: session.shiftRpm ?? null, rpmLimit: session.rpmLimit ?? null }
+					: null,
 			}),
-		[lapRecords, evidence, setup, profile, weather],
+		[lapRecords, evidence, setup, profile, weather, session],
 	);
 	const best = useMemo(() => findBestRecord(lapRecords), [lapRecords]);
 	const typical = useMemo(() => (best ? medianLap(lapRecords, best) : null), [lapRecords, best]);

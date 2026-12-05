@@ -93,6 +93,11 @@ export type TImportChannel =
 	| 'tyreLoads'
 	| 'driverAids'
 	| 'engineTemps'
+	| 'tyrePressures'
+	| 'brakeBias'
+	| 'ers'
+	| 'damage'
+	| 'enginePressures'
 	| 'racePosition';
 
 /** A recording made from an uploaded file; listed by GET /api/imports. */

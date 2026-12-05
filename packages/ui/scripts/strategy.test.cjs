@@ -252,3 +252,41 @@ test('undercut chance follows the uncertainty of the degradation rate', () => {
 	assert.ok(undercutChance(0.1, 0.03, 10, 3, 1, 1) > 0.8);
 	assert.equal(undercutChance(0.1, 0, 10, 3, 1, 1), 1);
 });
+
+test('Monte Carlo: fuel that runs out rules out late stops and staying out', () => {
+	const result = simulateStrategy(
+		strategyInput({
+			lapsRemaining: 5,
+			state: { tyreAge: 3, paceS: 90, rateS: 0, covariance: [0.01, 0, 0] },
+			fuelRangeLaps: 2.6,
+		}),
+	);
+	assert.equal(result.noStop, null);
+	assert.deepEqual(
+		result.options.map(option => option.stopIn),
+		[1, 2],
+	);
+	assert.ok(!result.best.isNoStop);
+});
+
+test('a stop that leaves the tyre wear where it was does not start a new stint', () => {
+	const wear = value => ({ tyreWearEnd: [value, value, value, value] });
+	const refuel = currentStint([
+		record(1, 90, wear(0.1)),
+		record(2, 110, { isPitLap: true, ...wear(0.2) }),
+		record(3, 91, wear(0.25)),
+	]);
+	assert.deepEqual(
+		refuel.map(item => item.tyreAge),
+		[1, 2, 3],
+	);
+	const newTyres = currentStint([
+		record(1, 90, wear(0.1)),
+		record(2, 110, { isPitLap: true, ...wear(0.2) }),
+		record(3, 91, wear(0.02)),
+	]);
+	assert.deepEqual(
+		newTyres.map(item => item.lap.lap),
+		[3],
+	);
+});

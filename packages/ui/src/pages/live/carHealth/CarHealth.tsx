@@ -6,7 +6,13 @@ import CarProfileToggle from 'src/modules/carProfile/CarProfileToggle';
 import useTranslation from '~@engines/translations/useTranslation';
 import { useLatestFrame, useTelemetryMeta } from 'src/modules/telemetry/useTelemetry';
 import { useCarProfile } from 'src/modules/carProfile/carProfile';
-import { slipRatio, slipState, temperatureState } from './carHealthFunctions';
+import {
+	bodyReadings,
+	oilPressureState,
+	slipRatio,
+	slipState,
+	temperatureState,
+} from './carHealthFunctions';
 
 import {
 	BRAKE_WINDOW_C,
@@ -26,7 +32,12 @@ const CarHealth: FC = () => {
 	const frame = useLatestFrame(CAR_HEALTH_HZ);
 
 	const capabilities = session?.capabilities;
-	const tyreWindow = useCarProfile().tyreWindowC;
+	const profile = useCarProfile();
+	const tyreWindow = profile.tyreWindowC;
+	const body = frame ? bodyReadings(frame) : [];
+	const oilPressure = frame?.oilPressure ?? null;
+	const boost = frame?.boost ?? null;
+	const hasEnginePressures = oilPressure !== null || boost !== null;
 	const hasChassis = Boolean(capabilities?.hasWheelSpeeds || capabilities?.hasSuspension);
 	const engineTemps = [
 		{ key: 'water', value: frame?.waterTemp ?? null, window: WATER_WINDOW_C },
@@ -85,6 +96,18 @@ const CarHealth: FC = () => {
 											</div>
 										))}
 									</div>
+									{frame?.tyrePressures && (
+										<span
+											className={classes.tyre_wear}
+											data-temp-state={temperatureState(
+												Math.round(frame.tyrePressures[index]),
+												profile.tyrePressureKpa,
+											)}
+										>
+											{t('car.pressure')}{' '}
+											{Math.round(frame.tyrePressures[index])} kPa
+										</span>
+									)}
 									{frame?.tyreWear && (
 										<span className={classes.tyre_wear}>
 											{t('car.wear')}{' '}
@@ -105,9 +128,9 @@ const CarHealth: FC = () => {
 				</p>
 			</Panel>
 			<Panel title={t('car.brakes')}>
-				{!capabilities?.hasBrakeTemps ? (
+				{!capabilities?.hasBrakeTemps && frame?.brakeBias == null ? (
 					<p className={classes.empty_text}>{t('common.notAvailable')}</p>
-				) : (
+				) : !capabilities?.hasBrakeTemps ? null : (
 					<div className={classes.brakes}>
 						{WHEELS.map((wheel, index) => {
 							const value = frame?.brakeTemps?.[index] ?? null;
@@ -130,6 +153,11 @@ const CarHealth: FC = () => {
 						})}
 					</div>
 				)}
+				{frame?.brakeBias != null && (
+					<p className={classes.legend}>
+						{t('car.brakeBias', Math.round(frame.brakeBias * 1000) / 10)}
+					</p>
+				)}
 			</Panel>
 			<Panel title={t('car.fuel')}>
 				{!capabilities?.hasFuel ? (
@@ -138,6 +166,15 @@ const CarHealth: FC = () => {
 					<span className={classes.big_value}>
 						{frame?.fuel != null ? frame.fuel.toFixed(1) : '—'} L
 					</span>
+				)}
+				{session?.fuelCapacity && frame?.fuel != null && (
+					<p className={classes.legend}>
+						{t(
+							'car.tankShare',
+							Math.round((frame.fuel / session.fuelCapacity) * 100),
+							Math.round(session.fuelCapacity),
+						)}
+					</p>
 				)}
 			</Panel>
 			<Panel
@@ -182,7 +219,7 @@ const CarHealth: FC = () => {
 				)}
 			</Panel>
 			<Panel title={t('car.engine')}>
-				{!capabilities?.hasEngineTemps ? (
+				{!capabilities?.hasEngineTemps && !hasEnginePressures ? (
 					<p className={classes.empty_text}>{t('common.notAvailable')}</p>
 				) : (
 					<div className={classes.brakes}>
@@ -202,9 +239,54 @@ const CarHealth: FC = () => {
 								</span>
 							</div>
 						))}
+						{oilPressure !== null && (
+							<div
+								className={classes.brake}
+								data-temp-state={oilPressureState(oilPressure, frame?.rpm ?? 0)}
+							>
+								<span className={classes.wheel_label}>{t('car.oilPressure')}</span>
+								<span className={classes.big_value}>
+									{oilPressure.toFixed(1)} bar
+								</span>
+							</div>
+						)}
+						{boost !== null && (
+							<div className={classes.brake}>
+								<span className={classes.wheel_label}>{t('car.boost')}</span>
+								<span className={classes.big_value}>
+									{boost >= 0 ? '+' : ''}
+									{boost.toFixed(2)} bar
+								</span>
+							</div>
+						)}
 					</div>
 				)}
+				{oilPressure !== null &&
+					oilPressureState(oilPressure, frame?.rpm ?? 0) === 'cold' && (
+						<p className={classes.warning_text}>{t('car.oilPressureLow')}</p>
+					)}
 			</Panel>
+			{body.length > 0 && (
+				<Panel
+					title={t('car.body')}
+					subtitle={t('car.bodyHint')}
+				>
+					<div className={classes.brakes}>
+						{body.map(item => (
+							<div
+								key={item.key}
+								className={classes.brake}
+								data-temp-state={item.state}
+							>
+								<span className={classes.wheel_label}>
+									{t(`car.body.${item.key}` as TTranslationKey)}
+								</span>
+								<span className={classes.big_value}>{item.text}</span>
+							</div>
+						))}
+					</div>
+				</Panel>
+			)}
 		</div>
 	);
 };

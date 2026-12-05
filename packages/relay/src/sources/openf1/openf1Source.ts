@@ -60,6 +60,8 @@ export class OpenF1Source implements TTelemetrySource {
 					hasOpponents: true,
 					hasMeasuredG: false,
 					hasWeather: timeline.hasWeather,
+					hasDrs: true,
+					hasTrackStatus: timeline.hasTrackStatus,
 				},
 			});
 		} catch (error) {

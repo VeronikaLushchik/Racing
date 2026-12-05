@@ -6,6 +6,7 @@ import Panel from '~@ui/Panel/Panel';
 
 import useTranslation from '~@engines/translations/useTranslation';
 import { setupSheets, useActiveSetup, useSetupSheets } from 'src/modules/carSetup/setupSheets';
+import { useTelemetryMeta } from 'src/modules/telemetry/useTelemetry';
 
 import { SETUP_FIELD_SPECS, TSetupField } from '~@engines/racingMath/setupAdvisorModel';
 import { SETUP_GROUPS } from '../common/setupConstants';
@@ -16,11 +17,16 @@ import classes from '../common/setup.module.scss';
 const SetupSheet: FC = () => {
 	const t = useTranslation();
 	const { sheets } = useSetupSheets();
+	const { session } = useTelemetryMeta();
 	const active = useActiveSetup();
 	const [newName, setNewName] = useState('');
 
 	const handleCreate = () => {
-		setupSheets.create(newName.trim() || t('setup.untitled'));
+		setupSheets.create(
+			newName.trim() || t('setup.untitled'),
+			session?.carId ?? null,
+			session?.track ?? null,
+		);
 		setNewName('');
 	};
 

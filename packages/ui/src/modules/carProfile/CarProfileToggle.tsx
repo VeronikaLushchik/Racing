@@ -4,6 +4,7 @@ import SegmentedToggle from '~@ui/SegmentedToggle/SegmentedToggle';
 
 import useTranslation from '~@engines/translations/useTranslation';
 import { carProfileChoice, useCarProfile } from './carProfile';
+import { useTelemetryMeta } from 'src/modules/telemetry/useTelemetry';
 
 import { CAR_PROFILE_IDS, TCarProfileId } from '~@engines/racingMath/carProfiles';
 import { TOption } from 'src/typings';
@@ -24,7 +25,13 @@ const CarProfileToggle: FC = () => {
 		[t],
 	);
 
-	const handleSet = useCallback((value: TCarProfileId) => carProfileChoice.set(value), []);
+	const { session } = useTelemetryMeta();
+	const carId = session?.carId ?? null;
+	// Remembered for this car too, so its next session starts in the right class.
+	const handleSet = useCallback(
+		(value: TCarProfileId) => carProfileChoice.set(value, carId),
+		[carId],
+	);
 
 	return (
 		<SegmentedToggle

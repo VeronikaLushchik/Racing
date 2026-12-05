@@ -275,3 +275,31 @@ test('without aid channels the shares are null and lock-ups are reported as befo
 	assert.equal(summary.aids.stabilityShare, null);
 	assert.equal(adviseSetup(summary, {}, context)[0].id, 'frontLocking');
 });
+
+test('running tyre pressure above the window lowers that axle', () => {
+	const collector = new SetupEvidenceCollector();
+	for (let i = 0; i < 400; i += 1) {
+		collector.push(frame({ speed: 120, tyrePressures: [200, 200, 188, 188] }));
+	}
+	const advice = adviseSetup(
+		collector.summary(),
+		{ tyrePressureF: 170 },
+		{
+			...context,
+			tyrePressureKpa: { min: 183, max: 193 },
+		},
+	);
+	const front = advice.find(item => item.id === 'frontPressureHigh');
+	assert.ok(front);
+	assert.equal(front.changes[0].field, 'tyrePressureF');
+	assert.equal(front.changes[0].to, 165);
+	assert.ok(!advice.some(item => item.id.startsWith('rearPressure')));
+});
+
+test('samples on a steep bank stay out of the balance', () => {
+	const collector = new SetupEvidenceCollector();
+	for (let i = 0; i < 400; i += 1) {
+		collector.push(frame({ speed: 120, gLat: 1.2, gain: 1.5, roadBank: 8 }));
+	}
+	assert.equal(collector.summary().balance.mid.samples, 0);
+});
