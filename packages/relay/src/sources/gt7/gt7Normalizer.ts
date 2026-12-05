@@ -76,6 +76,8 @@ export class Gt7Normalizer {
 			tyreWear: null,
 			fuel: packet.fuelLevel,
 			position: packet.racePosition > 0 ? packet.racePosition : null,
+			// The same gyro that gives lateral G: positive turning right.
+			yawRate: (packet.angularVelocity[1] * 180) / Math.PI,
 			wheelSpeeds: quadOf(
 				packet.wheelRps.map((rps, i) => Math.abs(rps) * packet.tyreRadius[i] * 3.6),
 			),

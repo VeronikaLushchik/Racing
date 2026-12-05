@@ -9,12 +9,20 @@ import useTranslation from '~@engines/translations/useTranslation';
 import { useTheme } from '~@ui/common/themeContext';
 import { buildDeltaSeries, findCorners } from '~@engines/racingMath/ghostLapModel';
 import { sectorMarks } from '~@engines/racingMath/trackMapModel';
+import { buildRoad, lateralOffset, lineDifferences } from '~@engines/racingMath/racingLineModel';
 import { formatLapTime } from 'src/services/functions';
 import { useTelemetryMeta } from 'src/modules/telemetry/useTelemetry';
 import { findBestRecord, resolveRecord } from '../common/analysisFunctions';
-import { trackChannelValues, trackColorScale } from './trackMapFunctions';
+import { trackChannelValues, trackColorScale, TTrackLine } from './trackMapFunctions';
 
-import { TRACK_CHANNEL_KEYS, TRACK_CHANNELS, TTrackChannel } from './trackMapConstants';
+import {
+	LINE_MODE_KEYS,
+	LINE_MODES,
+	TLineMode,
+	TRACK_CHANNEL_KEYS,
+	TRACK_CHANNELS,
+	TTrackChannel,
+} from './trackMapConstants';
 
 import { TOption } from 'src/typings';
 
@@ -27,6 +35,7 @@ const TrackMap: FC = () => {
 
 	const [chosenLap, setChosenLap] = useState<number | null>(null);
 	const [channel, setChannel] = useState<TTrackChannel>('speed');
+	const [lineMode, setLineMode] = useState<TLineMode>('best');
 
 	const best = useMemo(() => findBestRecord(lapRecords), [lapRecords]);
 	const lap = resolveRecord(lapRecords, chosenLap, best?.lap ?? null);
@@ -48,6 +57,51 @@ const TrackMap: FC = () => {
 	const corners = useMemo(() => (lap ? findCorners(lap.channels.speed, lap.step) : []), [lap]);
 	const sectors = useMemo(() => (lap ? sectorMarks(lap) : []), [lap]);
 
+	const road = useMemo(() => buildRoad(lapRecords), [lapRecords]);
+	const reference = best && lap && best.lap !== lap.lap ? best : null;
+	const lines = useMemo<TTrackLine[]>(() => {
+		if (!lap || lineMode === 'lap') return [];
+		const others =
+			lineMode === 'all'
+				? lapRecords.filter(
+						record => record.lap !== lap.lap && record.isValid && !record.isPitLap,
+					)
+				: reference
+					? [reference]
+					: [];
+		return others.map(record => ({
+			lap: record.lap,
+			isReference: record.lap === reference?.lap,
+			x: record.channels.x,
+			z: record.channels.z,
+		}));
+	}, [lap, lapRecords, lineMode, reference]);
+	const lineGap = useMemo(() => {
+		if (!road || !lap || !reference) return null;
+		const own = lateralOffset(lap, road);
+		const ref = lateralOffset(reference, road);
+		return own.map((value, i) => (i < ref.length ? value - ref[i] : 0));
+	}, [road, lap, reference]);
+	const differences = useMemo(
+		() =>
+			lineGap && lap
+				? lineDifferences(lineGap, new Float32Array(lineGap.length), lap.step)
+				: [],
+		[lineGap, lap],
+	);
+	const labels = useMemo(
+		() => ({
+			right: t('trackMap.rightOf'),
+			left: t('trackMap.leftOf'),
+			reference: reference ? t('trackMap.referenceLap', reference.lap) : '',
+		}),
+		[t, reference],
+	);
+	const lineOptions = useMemo<TOption<TLineMode>[]>(
+		() => LINE_MODES.map(item => ({ value: item, label: t(LINE_MODE_KEYS[item]) })),
+		[t],
+	);
+
 	const channelOptions = useMemo<TOption<TTrackChannel>[]>(
 		() =>
 			TRACK_CHANNELS.filter(item => item !== 'delta' || !isBestShown).map(item => ({
@@ -67,12 +121,20 @@ const TrackMap: FC = () => {
 	}
 
 	const channelToggle = (
-		<SegmentedToggle
-			value={activeChannel}
-			options={channelOptions}
-			onSet={setChannel}
-			ariaLabel={t('trackMap.colourBy')}
-		/>
+		<div className={classes.toggles}>
+			<SegmentedToggle
+				value={lineMode}
+				options={lineOptions}
+				onSet={setLineMode}
+				ariaLabel={t('trackMap.linesLabel')}
+			/>
+			<SegmentedToggle
+				value={activeChannel}
+				options={channelOptions}
+				onSet={setChannel}
+				ariaLabel={t('trackMap.colourBy')}
+			/>
+		</div>
 	);
 
 	const subtitle =
@@ -94,6 +156,10 @@ const TrackMap: FC = () => {
 					scale={scale}
 					corners={corners}
 					sectors={sectors}
+					road={road}
+					lines={lines}
+					lineGap={lineGap}
+					labels={labels}
 					ariaLabel={t('trackMap.title')}
 				/>
 			</Panel>
@@ -129,9 +195,39 @@ const TrackMap: FC = () => {
 						</table>
 					)}
 				</Panel>
+				{reference && (
+					<Panel title={t('trackMap.lineTitle', reference.lap)}>
+						{differences.length === 0 ? (
+							<p className={classes.empty_text}>{t('trackMap.lineSame')}</p>
+						) : (
+							<table className={classes.table}>
+								<thead>
+									<tr>
+										<th>{t('trackMap.distance')}</th>
+										<th>{t('trackMap.lineGap')}</th>
+									</tr>
+								</thead>
+								<tbody>
+									{differences.map(item => (
+										<tr key={item.distance}>
+											<td>{item.distance.toFixed(0)} m</td>
+											<td>
+												{Math.abs(item.gapM).toFixed(1)} m{' '}
+												{item.gapM > 0
+													? t('trackMap.rightShort')
+													: t('trackMap.leftShort')}
+											</td>
+										</tr>
+									))}
+								</tbody>
+							</table>
+						)}
+					</Panel>
+				)}
 				<p className={classes.lap_time}>
 					{t('analysis.lapShort', lap.lap)} · {formatLapTime(lap.lapTimeMs)}
 				</p>
+				{road && <p className={classes.empty_hint}>{t('trackMap.roadHint', road.laps)}</p>}
 				<p className={classes.empty_hint}>{t('trackMap.opponentsHint')}</p>
 			</div>
 		</div>

@@ -3,12 +3,13 @@ import React, { FC, useEffect, useRef } from 'react';
 import echarts from 'src/modules/chart/echartsCore';
 import { useTheme } from '~@ui/common/themeContext';
 import { useTelemetryStore } from 'src/modules/telemetry/useTelemetry';
-import { buildTrackMapOption, TColorScale } from './trackMapFunctions';
+import { buildTrackMapOption, TColorScale, TTrackLine } from './trackMapFunctions';
 
 import { LIVE_CAR_HZ } from './trackMapConstants';
 
 import { TCorner } from '~@engines/racingMath/ghostLapModel';
 import { TSectorMark } from '~@engines/racingMath/trackMapModel';
+import { TRoad } from '~@engines/racingMath/racingLineModel';
 import { TLapRecord } from 'src/modules/telemetry/lapTypings';
 
 import classes from './trackMap.module.scss';
@@ -19,11 +20,15 @@ interface TrackMapChartProps {
 	scale: TColorScale;
 	corners: TCorner[];
 	sectors: TSectorMark[];
+	road: TRoad | null;
+	lines: TTrackLine[];
+	lineGap: Float32Array | null;
+	labels: { right: string; left: string; reference: string };
 	ariaLabel: string;
 }
 
 const TrackMapChart: FC<TrackMapChartProps> = props => {
-	const { lap, values, scale, corners, sectors, ariaLabel } = props;
+	const { lap, values, scale, corners, sectors, road, lines, lineGap, labels, ariaLabel } = props;
 
 	const store = useTelemetryStore();
 	const theme = useTheme();
@@ -44,6 +49,10 @@ const TrackMapChart: FC<TrackMapChartProps> = props => {
 					scale,
 					corners,
 					sectors,
+					road,
+					lines,
+					lineGap,
+					labels,
 					width: container.clientWidth,
 					height: container.clientHeight,
 				},
@@ -77,7 +86,7 @@ const TrackMapChart: FC<TrackMapChartProps> = props => {
 			observer.disconnect();
 			chart.dispose();
 		};
-	}, [lap, values, scale, corners, sectors, theme, store]);
+	}, [lap, values, scale, corners, sectors, road, lines, lineGap, labels, theme, store]);
 
 	return (
 		<div

@@ -56,6 +56,15 @@ export interface TTelemetryFrame {
 	waterTemp?: number | null;
 	/** Engine oil temperature, °C. */
 	oilTemp?: number | null;
+	/**
+	 * Yaw rate, °/s, positive turning right (same sign as `gLat`: in a steady corner
+	 * yawRate = gLat·g / v).
+	 */
+	yawRate?: number | null;
+	/** Slip angle of each tyre, °; the sign is the source's, models use the size. */
+	slipAngles?: TWheelTuple<number> | null;
+	/** Vertical load on each tyre, N. */
+	tyreLoads?: TWheelTuple<number> | null;
 }
 
 export interface TLapSummary {
@@ -98,6 +107,11 @@ export interface TSourceCapabilities {
 	hasWheelSpeeds?: boolean;
 	hasSuspension?: boolean;
 	hasEngineTemps?: boolean;
+	/** Yaw rate is measured (gyro), not derived. */
+	hasYawRate?: boolean;
+	/** Tyre slip angles and vertical loads: enough for the tyre model. */
+	hasSlipAngles?: boolean;
+	hasTyreLoads?: boolean;
 	/** The source reports weather (`weather` messages). GT7 does not: the driver enters it. */
 	hasWeather?: boolean;
 }

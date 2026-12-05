@@ -22,14 +22,17 @@ export const CHANNEL_ORDER: TImportChannel[] = [
 	'brakeTemps',
 	'wheelSpeeds',
 	'suspension',
+	'slipAngles',
+	'tyreLoads',
 	'engineTemps',
 	'racePosition',
 ];
 
-/** Channels that are only a fallback for another one: not shown as missing. */
-export const FALLBACK_CHANNELS: Partial<Record<TImportChannel, TImportChannel>> = {
-	yawRate: 'gForce',
-};
+/**
+ * Channels that are only a fallback for another one: not shown as missing. Yaw rate is not one:
+ * besides standing in for lateral G it drives the yaw response model.
+ */
+export const FALLBACK_CHANNELS: Partial<Record<TImportChannel, TImportChannel>> = {};
 
 export const ERROR_KEYS: Record<TImportErrorKey, TTranslationKey> = {
 	importNoFiles: 'source.importError.noFiles',

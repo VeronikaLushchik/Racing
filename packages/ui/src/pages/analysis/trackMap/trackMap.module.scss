@@ -75,3 +75,10 @@
 .empty_text + .empty_hint {
 	margin-top: 8px;
 }
+
+.toggles {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	gap: 8px;
+}

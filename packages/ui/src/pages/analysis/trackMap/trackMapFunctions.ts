@@ -5,6 +5,7 @@ import { deltaRate, squareBounds, symmetricRange } from '~@engines/racingMath/tr
 import { LEGEND_HEIGHT_PX, MAP_MARGIN_PX, TTrackChannel } from './trackMapConstants';
 
 import { TCorner } from '~@engines/racingMath/ghostLapModel';
+import { TRoad } from '~@engines/racingMath/racingLineModel';
 import { TSectorMark } from '~@engines/racingMath/trackMapModel';
 import { TLapRecord } from 'src/modules/telemetry/lapTypings';
 import { TColorScheme } from '~@ui/common/themes';
@@ -24,7 +25,27 @@ interface TTrackMapInput {
 	sectors: TSectorMark[];
 	width: number;
 	height: number;
+	/** Estimated road under the laps; null draws the bare line. */
+	road: TRoad | null;
+	/** Other laps' lines drawn on the road: the reference dashed, the rest faint. */
+	lines: TTrackLine[];
+	/** Lap line minus reference line at each point, m (+ right); null without a reference. */
+	lineGap: Float32Array | null;
+	labels: { right: string; left: string; reference: string };
 }
+
+export interface TTrackLine {
+	lap: number;
+	isReference: boolean;
+	x: Float32Array;
+	z: Float32Array;
+}
+
+const pathPoints = (x: ArrayLike<number>, z: ArrayLike<number>, isClosed: boolean): number[][] => {
+	const points = Array.from({ length: x.length }, (_, i) => [x[i], z[i]]);
+	if (isClosed && points.length > 0) points.push(points[0]);
+	return points;
+};
 
 const signed = (value: number, digits: number): string =>
 	`${value > 0 ? '+' : value < 0 ? '−' : ''}${Math.abs(value).toFixed(digits)}`;
@@ -112,13 +133,95 @@ export const buildTrackMapOption = (
 	input: TTrackMapInput,
 	theme: TColorScheme,
 ): EChartsCoreOption => {
-	const { lap, values, scale, corners, sectors, width, height } = input;
+	const { lap, values, scale, corners, sectors, width, height, road, lines, lineGap, labels } =
+		input;
 	const { x, z } = lap.channels;
 	const plotWidth = width - MAP_MARGIN_PX * 2;
 	const plotHeight = height - MAP_MARGIN_PX * 2 - LEGEND_HEIGHT_PX;
-	const bounds = squareBounds(x, z, plotWidth, plotHeight);
+	const bounds = road
+		? squareBounds(
+				[...road.leftX, ...road.rightX],
+				[...road.leftZ, ...road.rightZ],
+				plotWidth,
+				plotHeight,
+				0.07,
+			)
+		: squareBounds(x, z, plotWidth, plotHeight);
+	const pixelsPerMetre = plotWidth / Math.max(1e-6, bounds.xMax - bounds.xMin);
 
-	const points = Array.from(values, (value, i) => [x[i], z[i], value, i * lap.step]);
+	const points = Array.from(values, (value, i) => [
+		x[i],
+		z[i],
+		value,
+		i * lap.step,
+		lineGap && i < lineGap.length ? lineGap[i] : NaN,
+	]);
+	const gapText = (gap: number) =>
+		Number.isFinite(gap) && Math.abs(gap) >= 0.3
+			? ` · ${Math.abs(gap).toFixed(1)} m ${gap > 0 ? labels.right : labels.left} ${
+					labels.reference
+				}`
+			: '';
+
+	const roadSeries = road
+		? [
+				{
+					// The road surface as one quad per grid step, in metres, so it stays true
+					// to scale when the map is zoomed.
+					id: 'road',
+					type: 'custom',
+					silent: true,
+					renderItem: (
+						params: { dataIndex: number },
+						api: { coord: (point: number[]) => number[] },
+					) => {
+						const i = params.dataIndex;
+						const j = (i + 1) % road.centreX.length;
+						return {
+							type: 'polygon',
+							shape: {
+								points: [
+									api.coord([road.leftX[i], road.leftZ[i]]),
+									api.coord([road.leftX[j], road.leftZ[j]]),
+									api.coord([road.rightX[j], road.rightZ[j]]),
+									api.coord([road.rightX[i], road.rightZ[i]]),
+								],
+							},
+							style: {
+								fill: theme['--stroke-primary'],
+								stroke: theme['--stroke-primary'],
+							},
+						};
+					},
+					data: Array.from(road.centreX, (value, i) => [value, road.centreZ[i]]),
+					z: 0,
+				},
+				...(['left', 'right'] as const).map(side => ({
+					id: `edge-${side}`,
+					type: 'line',
+					silent: true,
+					showSymbol: false,
+					lineStyle: { width: 1.5, color: theme['--text-secondary'], opacity: 0.7 },
+					data: pathPoints(
+						side === 'left' ? road.leftX : road.rightX,
+						side === 'left' ? road.leftZ : road.rightZ,
+						true,
+					),
+					z: 1,
+				})),
+			]
+		: [];
+	const lineSeries = lines.map(line => ({
+		id: `line-${line.lap}`,
+		type: 'line',
+		silent: true,
+		showSymbol: false,
+		lineStyle: line.isReference
+			? { width: 1.5, color: theme['--text-primary'], type: 'dashed', opacity: 0.85 }
+			: { width: 1, color: theme['--chart-ghost'], opacity: 0.45 },
+		data: pathPoints(line.x, line.z, false),
+		z: 2,
+	}));
 	const axis = { type: 'value', show: false, scale: true };
 	const label = {
 		show: true,
@@ -141,6 +244,11 @@ export const buildTrackMapOption = (
 			top: MAP_MARGIN_PX,
 			bottom: MAP_MARGIN_PX + LEGEND_HEIGHT_PX,
 		},
+		// Wheel or pinch zooms both axes by the same share, so metres stay square.
+		dataZoom: [
+			{ type: 'inside', xAxisIndex: 0, filterMode: 'none' },
+			{ type: 'inside', yAxisIndex: 0, filterMode: 'none' },
+		],
 		xAxis: { ...axis, min: bounds.xMin, max: bounds.xMax },
 		yAxis: { ...axis, min: bounds.zMin, max: bounds.zMax, inverse: true },
 		tooltip: {
@@ -150,12 +258,14 @@ export const buildTrackMapOption = (
 			textStyle: { color: theme['--text-primary'], fontSize: 12 },
 			formatter: (param: { seriesId: string; value: number[] }) =>
 				param.seriesId === 'track'
-					? `${param.value[3].toFixed(0)} m · <b>${scale.format(param.value[2])}</b>`
+					? `${param.value[3].toFixed(0)} m · <b>${scale.format(param.value[2])}</b>${gapText(
+							param.value[4],
+						)}`
 					: '',
 		},
 		visualMap: {
 			type: 'continuous',
-			seriesIndex: 0,
+			seriesIndex: roadSeries.length + lineSeries.length,
 			dimension: 2,
 			min: scale.min,
 			max: scale.max,
@@ -170,11 +280,14 @@ export const buildTrackMapOption = (
 			textStyle: { color: theme['--text-secondary'], fontSize: 11 },
 		},
 		series: [
+			...roadSeries,
+			...lineSeries,
 			{
 				id: 'track',
 				type: 'scatter',
-				symbolSize: 5,
+				symbolSize: road ? Math.max(3, Math.min(6, 1.2 * pixelsPerMetre)) : 5,
 				data: points,
+				z: 2.5,
 			},
 			{
 				id: 'apexes',

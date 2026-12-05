@@ -6,13 +6,13 @@ import { ImportError } from '../sources/fileImport/importTypings';
 /** Recorded sessions are a few MB per hour; this leaves room for long endurance stints. */
 export const MAX_UPLOAD_BYTES = 512 * 1024 * 1024;
 
-export const readBody = (req: http.IncomingMessage): Promise<Buffer> =>
+export const readBody = (req: http.IncomingMessage, maxBytes = MAX_UPLOAD_BYTES): Promise<Buffer> =>
 	new Promise((resolve, reject) => {
 		const chunks: Buffer[] = [];
 		let size = 0;
 		req.on('data', (chunk: Buffer) => {
 			size += chunk.length;
-			if (size > MAX_UPLOAD_BYTES) {
+			if (size > maxBytes) {
 				reject(new ImportError('importTooLarge'));
 				req.destroy();
 				return;

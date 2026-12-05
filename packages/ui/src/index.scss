@@ -24,3 +24,19 @@ input,
 select {
 	font: inherit;
 }
+
+// The printed session report (pages/report): A4 pages with only the report on them.
+@page {
+	size: A4;
+	margin: 14mm 14mm 16mm;
+}
+
+@media print {
+	body[data-is-printing='true'] {
+		background: #ffffff;
+
+		#root {
+			display: none;
+		}
+	}
+}

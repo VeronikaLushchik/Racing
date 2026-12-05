@@ -14,6 +14,7 @@ import { MIN_LAP_M, MIN_LAP_MS } from '../../pipeline/lapTracker';
 import { ImportError, TChannel, TChannelTable, TImportedSession } from './importTypings';
 
 const G = 9.81;
+const RAD_TO_DEG = 180 / Math.PI;
 /** Frames closer than this are dropped; the relay streams at most 60 Hz anyway. */
 const MIN_FRAME_GAP_MS = 15;
 /** Pauses longer than this are cut out so a replay does not stand still. */
@@ -106,6 +107,8 @@ const WHEEL_BASES = {
 	wheelAngular: ['wheelangularspeed', 'wheelrps', 'wheelspin', 'wheelrads', 'wheel'],
 	tyreRadius: ['tyreradius', 'tireradius', 'wheelradius'],
 	slipRatio: ['slipratio'],
+	slipAngles: ['slipangledeg', 'slipangle', 'tyreslipangle', 'tireslipangle'],
+	tyreLoads: ['wheelload', 'tyreload', 'tireload', 'wheelloadn', 'tyreloadn', 'normalload'],
 	suspension: ['suspensionheight', 'rideheight'],
 };
 
@@ -629,6 +632,34 @@ export const buildImportedSession = (
 	const tyreWear = findWheels(lookup, WHEEL_BASES.tyreWear);
 	const wearFactor = tyreWear && maxAbs(tyreWear[0].values) > 1.5 ? 0.01 : 1;
 	const suspension = findWheels(lookup, WHEEL_BASES.suspension);
+	// Slip angles in degrees (radians when no value is above 1.5) and tyre loads in newtons
+	// (kilonewtons when every value is small); with both the tyre model has what it needs.
+	const slipAngles = findWheels(lookup, WHEEL_BASES.slipAngles);
+	const slipFactor =
+		slipAngles && unitOf(slipAngles[0]).startsWith('rad')
+			? RAD_TO_DEG
+			: slipAngles &&
+				  !unitOf(slipAngles[0]).startsWith('deg') &&
+				  Math.max(...slipAngles.map(wheel => maxAbs(wheel.values))) < 1.5
+				? RAD_TO_DEG
+				: 1;
+	// Suspension is kept in metres; loggers write mm (or cm). Without a unit, a travel of more
+	// than 2 can only be mm.
+	const suspensionUnit = suspension ? unitOf(suspension[0]) : '';
+	const suspensionFactor = !suspension
+		? 1
+		: suspensionUnit === 'mm'
+			? 0.001
+			: suspensionUnit === 'cm'
+				? 0.01
+				: suspensionUnit === 'm'
+					? 1
+					: Math.max(...suspension.map(wheel => maxAbs(wheel.values))) > 2
+						? 0.001
+						: 1;
+	const tyreLoads = findWheels(lookup, WHEEL_BASES.tyreLoads);
+	const loadFactor =
+		tyreLoads && Math.max(...tyreLoads.map(wheel => maxAbs(wheel.values))) < 100 ? 1000 : 1;
 
 	const rpmOf = reader(find(lookup, ALIASES.rpm));
 	const gearOf = reader(find(lookup, ALIASES.gear));
@@ -660,10 +691,13 @@ export const buildImportedSession = (
 			hasFuel: fuelOf !== null,
 			hasSectors: trackLength !== null,
 			hasOpponents: false,
-			hasMeasuredG: gLatChannel !== null && gLongOf !== null,
+			hasMeasuredG: gLatChannel !== null,
 			hasWheelSpeeds: wheelSpeeds !== null || radius !== null || tyreRadius !== null,
 			hasSuspension: suspension !== null,
 			hasEngineTemps: waterOf !== null || oilOf !== null,
+			hasYawRate: yawOf !== null,
+			hasSlipAngles: slipAngles !== null,
+			hasTyreLoads: tyreLoads !== null,
 		},
 	};
 
@@ -732,9 +766,14 @@ export const buildImportedSession = (
 			fuel: fuelOf ? fuelOf(i) : null,
 			position: positionOf && positionOf(i) > 0 ? Math.round(positionOf(i)) : null,
 			wheelSpeeds: wheelSpeedsOf(i),
-			suspension: wheelTuple(suspension, i),
+			suspension: wheelTuple(suspension, i, suspensionFactor),
 			waterTemp: waterOf ? waterOf(i) : null,
 			oilTemp: oilOf ? oilOf(i) : null,
+			// The recorder's yaw sign is the one that gives −v·r/g as lateral G; flip it so a
+			// right-hand corner is positive like gLat.
+			yawRate: yawOf ? -yawOf(i) * RAD_TO_DEG : null,
+			slipAngles: wheelTuple(slipAngles, i, slipFactor),
+			tyreLoads: wheelTuple(tyreLoads, i, loadFactor),
 		};
 		messages.push({ type: 'frame', frame });
 		frames += 1;
@@ -752,7 +791,7 @@ export const buildImportedSession = (
 		brake: brakeOf !== null,
 		steer: steerChannel !== null,
 		gForce: gLatChannel !== null && gLongOf !== null,
-		yawRate: gLatChannel === null && yawOf !== null,
+		yawRate: yawOf !== null,
 		trackPosition: xChannel !== null && zChannel !== null,
 		lapTimer: lapMsOf !== null || lastLapColumn !== null,
 		fuel: fuelOf !== null,
@@ -762,6 +801,8 @@ export const buildImportedSession = (
 		brakeTemps: brakeTemps !== null,
 		wheelSpeeds: session.capabilities.hasWheelSpeeds === true,
 		suspension: suspension !== null,
+		slipAngles: slipAngles !== null,
+		tyreLoads: tyreLoads !== null,
 		engineTemps: waterOf !== null || oilOf !== null,
 		racePosition: positionOf !== null,
 	};

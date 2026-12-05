@@ -7,6 +7,7 @@ import { listRecordings } from '../pipeline/recorder';
 import { importFiles, listImports } from '../sources/fileImport/fileImport';
 import { ImportError } from '../sources/fileImport/importTypings';
 import { OpenF1Client } from '../sources/openf1/openf1Client';
+import { isReportRequest, MAX_REPORT_BYTES, renderReportPdf } from '../report/pdfRenderer';
 import { parseMultipart, readBody } from './multipartBody';
 import { RelayHub } from './relayHub';
 
@@ -51,6 +52,34 @@ export const startRelayServer = (port: number, dataDir: string): http.Server => 
 			}
 			if (url.pathname === '/api/imports' && req.method === 'GET') {
 				return sendJson(res, 200, listImports(dataDir));
+			}
+			if (url.pathname === '/api/report/pdf' && req.method === 'POST') {
+				// JSON only: a cross-site form or text/plain post cannot skip the CORS preflight.
+				if (!req.headers['content-type']?.startsWith('application/json')) {
+					return sendJson(res, 415, { messageKey: 'reportBadRequest' });
+				}
+				const body = await readBody(req, MAX_REPORT_BYTES);
+				let request: unknown = null;
+				try {
+					request = JSON.parse(body.toString('utf8'));
+				} catch {
+					// Falls through to the bad request below.
+				}
+				if (!isReportRequest(request)) {
+					return sendJson(res, 400, { messageKey: 'reportBadRequest' });
+				}
+				const pdf = await renderReportPdf(request);
+				const name = request.title.replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'report';
+				res.writeHead(200, {
+					'Content-Type': 'application/pdf',
+					'Content-Length': pdf.length,
+					'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(
+						`${name}.pdf`,
+					)}`,
+					'Access-Control-Expose-Headers': 'Content-Disposition',
+					...CORS_HEADERS,
+				});
+				return res.end(pdf);
 			}
 			if (url.pathname === '/api/health') return sendJson(res, 200, { ok: true });
 			if (url.pathname === '/api/recordings')

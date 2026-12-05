@@ -13,6 +13,7 @@ import {
 	tyreZones,
 	updateCar,
 } from './mockCar';
+import { slipAngles as chassisSlips, tyreLoads as chassisLoads } from './mockChassis';
 import { createRandom, DemoDriver, gaussian, TLapPlan } from './mockDriver';
 import { DemoField } from './mockField';
 import {
@@ -67,6 +68,8 @@ const FUEL_PER_LAP_L = 2.75;
 const WHEELBASE_M = 2.7;
 /** Road wheel angle at full steering lock, rad. */
 const MAX_WHEEL_ANGLE = 0.36;
+/** How far ahead the driver steers, s: the yaw response lag of the demo car. */
+const YAW_LAG_S = 0.11;
 
 const clamp = (value: number, min: number, max: number): number =>
 	Math.min(max, Math.max(min, value));
@@ -111,6 +114,10 @@ interface TMockState {
 	brake: number;
 	gLong: number;
 	steerNoise: number;
+	/** Extra yaw rate from power oversteer, °/s. */
+	yawKick: number;
+	/** Yaw from the driver's small steering corrections, °/s. */
+	noiseYaw: number;
 	lateral: number;
 	plan: TLapPlan;
 	profile: Float32Array;
@@ -214,6 +221,9 @@ export class MockSource implements TTelemetrySource {
 				hasMeasuredG: true,
 				hasWheelSpeeds: true,
 				hasSuspension: true,
+				hasYawRate: true,
+				hasSlipAngles: true,
+				hasTyreLoads: true,
 				hasEngineTemps: true,
 				hasWeather: true,
 			},
@@ -354,7 +364,11 @@ export class MockSource implements TTelemetrySource {
 		let gradient = 0.0045 + 0.007 * brake + 0.006 * frontWear;
 		if (throttle > 0.7 && latG > 0.6) gradient -= 0.004 * (1 + 2 * rearWear);
 		s.steerNoise = approach(s.steerNoise, gaussian(this.random, 0.01), 6, dt);
-		const wheelAngle = WHEELBASE_M * curvature + Math.sign(curvature) * gradient * latG;
+		// The driver steers for the road a moment ahead: the car's yaw answers the wheel with a lag.
+		const steerCurvature = sampleAt(this.track.curvature, d + s.speed * YAW_LAG_S);
+		const latGAhead = (s.speed * s.speed * Math.abs(steerCurvature)) / G;
+		const wheelAngle =
+			WHEELBASE_M * steerCurvature + Math.sign(steerCurvature) * gradient * latGAhead;
 		const steer = clamp(
 			-wheelAngle / MAX_WHEEL_ANGLE + s.steerNoise * (s.speed > 5 ? 1 : 0),
 			-1,
@@ -374,6 +388,33 @@ export class MockSource implements TTelemetrySource {
 			airC: weather.airTempC,
 			trackC: weather.trackTempC,
 		});
+
+		// Yaw follows the path; power oversteer adds a little rotation the path does not ask for.
+		let yawKick = 0;
+		if (throttle > 0.7 && latG > 0.6) yawKick = Math.sign(gLat) * 1.2 * (1 + 2.5 * rearWear);
+		s.yawKick = approach(s.yawKick, yawKick, 8, dt);
+		// The car also answers the driver's small corrections, with the same lag.
+		const noiseYaw =
+			((s.speed * s.steerNoise * MAX_WHEEL_ANGLE) / WHEELBASE_M) * (180 / Math.PI);
+		s.noiseYaw = approach(s.noiseYaw, s.speed > 5 ? noiseYaw : 0, 1 / YAW_LAG_S, dt);
+		const yawRate =
+			s.speed > 1
+				? ((gLat * G) / s.speed) * (180 / Math.PI) +
+					s.yawKick +
+					s.noiseYaw +
+					gaussian(this.random, 0.15)
+				: 0;
+		const chassis = { speed: s.speed, gLat, gLong, fuelL: this.car.fuel };
+		const loads = chassisLoads(chassis);
+		const frontWearMu = 1 - 0.3 * frontWear;
+		const rearWearMu = 1 - 0.3 * rearWear;
+		const extraFrontDeg = Math.max(0, gradient - 0.0045) * latG * (180 / Math.PI);
+		const slips = chassisSlips(
+			chassis,
+			loads,
+			[limits.mu * 1.04 * frontWearMu, limits.mu * 1.06 * rearWearMu],
+			extraFrontDeg,
+		);
 
 		const speedKmh = s.speed * 3.6;
 		const shifted = shiftGear(speedKmh, s.gear, brake > 0.1);
@@ -411,6 +452,9 @@ export class MockSource implements TTelemetrySource {
 			suspension: rideHeights(s.speed, gLat, gLong, d, kerb),
 			waterTemp: this.car.waterTemp,
 			oilTemp: this.car.oilTemp,
+			yawRate,
+			slipAngles: slips,
+			tyreLoads: loads.map(load => Math.round(load)) as TWheelTuple<number>,
 		};
 	}
 
@@ -479,6 +523,8 @@ export class MockSource implements TTelemetrySource {
 			brake: 0,
 			gLong: 0,
 			steerNoise: 0,
+			yawKick: 0,
+			noiseYaw: 0,
 			lateral: 0,
 			plan,
 			profile: buildSpeedProfile(this.track.curvature, limits, plan),

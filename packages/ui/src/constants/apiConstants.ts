@@ -7,4 +7,5 @@ export const API_PATHS = {
 	imports: `${API_URL}/api/imports`,
 	f1Sessions: `${API_URL}/api/f1/sessions`,
 	f1Drivers: `${API_URL}/api/f1/drivers`,
+	reportPdf: `${API_URL}/api/report/pdf`,
 };

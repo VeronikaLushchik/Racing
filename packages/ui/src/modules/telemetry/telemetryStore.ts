@@ -168,6 +168,7 @@ export class TelemetryStore {
 
 	private handleSession(session: TSessionInfo): void {
 		const isNewSession = this.meta.session?.sessionId !== session.sessionId;
+		this.setupEvidence.setMeasuredG(session.capabilities.hasMeasuredG);
 		if (isNewSession) {
 			this.buffer.clear();
 			this.latestFrame = null;

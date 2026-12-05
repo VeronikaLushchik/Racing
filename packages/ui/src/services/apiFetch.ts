@@ -1,7 +1,6 @@
 import { ServerStatusError } from './serverStatusError';
 
-const json = async <T>(url: string, init?: RequestInit): Promise<T> => {
-	const response = await fetch(url, init);
+const ensureOk = async (response: Response): Promise<void> => {
 	if (!response.ok) {
 		let body: { messageKey?: string; message?: string } = {};
 		try {
@@ -15,7 +14,18 @@ const json = async <T>(url: string, init?: RequestInit): Promise<T> => {
 			body.message ?? response.statusText,
 		);
 	}
+};
+
+const json = async <T>(url: string, init?: RequestInit): Promise<T> => {
+	const response = await fetch(url, init);
+	await ensureOk(response);
 	return (await response.json()) as T;
 };
 
-export const apiFetch = { json };
+const blob = async (url: string, init?: RequestInit): Promise<Blob> => {
+	const response = await fetch(url, init);
+	await ensureOk(response);
+	return response.blob();
+};
+
+export const apiFetch = { json, blob };
