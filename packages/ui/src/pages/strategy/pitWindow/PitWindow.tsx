@@ -12,7 +12,11 @@ import {
 	undercutGain,
 	undercutTarget,
 } from '~@engines/racingMath/pitWindowModel';
-import { simulateStrategy, TStopOption } from '~@engines/racingMath/strategySimulationModel';
+import {
+	SC_MIN_LAPS,
+	simulateStrategy,
+	TStopOption,
+} from '~@engines/racingMath/strategySimulationModel';
 import { useCarProfile } from 'src/modules/carProfile/carProfile';
 import { useTelemetryMeta } from 'src/modules/telemetry/useTelemetry';
 import useDegradation from '../common/useDegradation';
@@ -25,7 +29,7 @@ import classes from '../common/strategy.module.scss';
 
 const PitWindow: FC = () => {
 	const t = useTranslation();
-	const { field, session } = useTelemetryMeta();
+	const { field, session, laps, trackStatus } = useTelemetryMeta();
 	const degradation = useDegradation();
 
 	const profile = useCarProfile();
@@ -33,6 +37,15 @@ const PitWindow: FC = () => {
 	const [delayLaps, setDelayLaps] = useState<number>(3);
 	const [lapsLeft, setLapsLeft] = useState<number>(DEFAULT_LAPS_LEFT);
 	const [safetyCarPct, setSafetyCarPct] = useState<number>(profile.safetyCarChance * 100);
+
+	// The race length the source gives (GT7, demo, F1) sets the laps left; still editable.
+	const totalLaps = session?.totalLaps ?? null;
+	const lapsDone = laps.length > 0 ? laps[laps.length - 1].lap : 0;
+	useEffect(() => {
+		if (totalLaps) setLapsLeft(Math.max(1, Math.min(MAX_LAPS_LEFT, totalLaps - lapsDone)));
+	}, [totalLaps, lapsDone]);
+	// A safety car or VSC out now neutralises the next laps in every simulated race.
+	const neutralisedLaps = trackStatus === 'sc' ? SC_MIN_LAPS : trackStatus === 'vsc' ? 1 : 0;
 
 	// A different car class brings its own pit-lane time and safety car odds; both stay editable.
 	useEffect(() => setPitLossS(profile.pitLossS), [profile.pitLossS]);
@@ -78,9 +91,10 @@ const PitWindow: FC = () => {
 						pitLossS,
 						warmUpLossS: profile.warmUpLossS,
 						safetyCarChance: safetyCarPct / 100,
+						neutralisedLaps,
 					})
 				: null,
-		[degradation, lapsLeft, pitLossS, profile.warmUpLossS, safetyCarPct],
+		[degradation, lapsLeft, pitLossS, profile.warmUpLossS, safetyCarPct, neutralisedLaps],
 	);
 	const lastLap = stint?.[stint.length - 1].lap ?? 0;
 	const runnerUp = simulation

@@ -66,6 +66,11 @@ const PIT_LANE_OFFSET_M = 16;
 const FUEL_PER_LAP_L = 2.75;
 
 const WHEELBASE_M = 2.7;
+/** CG to rear axle, m (47% of the weight on the front of a 2.7 m wheelbase). */
+const REAR_ARM_M = 1.27;
+/** Body roll and pitch per G the demo car shows, °. */
+const ROLL_DEG_PER_G = 1.4;
+const PITCH_DEG_PER_G = 0.6;
 /** Front slip the demo ABS holds the wheels at instead of locking them. */
 const ABS_SLIP = 0.08;
 /** Rear wheelspin the demo traction control allows before it cuts power. */
@@ -212,6 +217,11 @@ export class MockSource implements TTelemetrySource {
 			track: 'Demo circuit',
 			driver: 'You',
 			trackLength: this.track.length,
+			carId: 'demo:gt3',
+			fuelCapacity: 120,
+			totalLaps: this.raceLaps,
+			shiftRpm: REV_LIMIT - 600,
+			rpmLimit: REV_LIMIT,
 			capabilities: {
 				isLive: true,
 				hasSteering: true,
@@ -228,6 +238,10 @@ export class MockSource implements TTelemetrySource {
 				hasYawRate: true,
 				hasAbsActivity: true,
 				hasTcActivity: true,
+				hasBodySlip: true,
+				hasAttitude: true,
+				hasRoadPlane: true,
+				hasRideHeight: true,
 				hasSlipAngles: true,
 				hasTyreLoads: true,
 				hasEngineTemps: true,
@@ -437,6 +451,18 @@ export class MockSource implements TTelemetrySource {
 			extraFrontDeg,
 		);
 
+		// Body slip at the centre of gravity: the rear axle's slip angle seen from the CG
+		// (β = b·κ − α_r, b = CG to rear axle), mirrored for right-handers, plus the extra
+		// rotation of a power slide.
+		const rearSlipDeg = (Math.abs(slips[2]) + Math.abs(slips[3])) / 2;
+		const bodySlip =
+			s.speed > 8
+				? Math.sign(gLat) *
+						(REAR_ARM_M * Math.abs(curvature) * (180 / Math.PI) - rearSlipDeg) -
+					0.25 * s.yawKick
+				: null;
+		const height = rideHeights(s.speed, gLat, gLong, d, 0);
+
 		const speedKmh = s.speed * 3.6;
 		const shifted = shiftGear(speedKmh, s.gear, brake > 0.1);
 		s.gear = shifted.gear;
@@ -480,6 +506,15 @@ export class MockSource implements TTelemetrySource {
 			tcActive,
 			// The GT3 car has no stability control.
 			stabilityActive: null,
+			bodySlip: bodySlip === null ? null : Number(bodySlip.toFixed(2)),
+			// The body leans to the outside of the corner and dives under braking.
+			roll: Number((-ROLL_DEG_PER_G * gLat).toFixed(2)),
+			pitch: Number((PITCH_DEG_PER_G * gLong).toFixed(2)),
+			roadGrade: 0,
+			roadBank: 0,
+			rideHeight: Number(((height[0] + height[1] + height[2] + height[3]) / 4).toFixed(4)),
+			clutch: 0,
+			suggestedGear: null,
 		};
 	}
 

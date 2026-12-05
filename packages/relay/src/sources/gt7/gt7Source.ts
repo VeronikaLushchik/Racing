@@ -6,7 +6,7 @@ import { LapTracker } from '../../pipeline/lapTracker';
 import { TSourceSink, TTelemetrySource } from '../sourceTypings';
 import { GT7_HEARTBEAT_INTERVAL_MS, GT7_HEARTBEATS, GT7_SILENCE_TIMEOUT_MS } from './gt7Constants';
 import { Gt7Normalizer } from './gt7Normalizer';
-import { decryptGt7Any, parseGt7 } from './gt7Packet';
+import { decryptGt7Any, parseGt7, TGt7Packet } from './gt7Packet';
 
 /** Packet B adds the steering angle to A; consoles that only know A still answer with A. */
 const HEARTBEAT = 'B' as const;
@@ -77,6 +77,7 @@ export class Gt7Source implements TTelemetrySource {
 			track: null,
 			driver: 'You',
 			trackLength: this.trackLength,
+			...this.meta,
 			capabilities: {
 				isLive: true,
 				hasSteering: true,
@@ -94,8 +95,40 @@ export class Gt7Source implements TTelemetrySource {
 				hasTcActivity: true,
 				hasStabilityActivity: true,
 				hasEngineTemps: true,
+				hasBodySlip: true,
+				hasAttitude: true,
+				hasRoadPlane: true,
+				hasRideHeight: true,
+				hasClutch: true,
 			},
 		});
+	}
+
+	/** Car and race facts from the packet; the session is sent again when they change. */
+	private meta: {
+		carId: string | null;
+		fuelCapacity: number | null;
+		totalLaps: number | null;
+		shiftRpm: number | null;
+		rpmLimit: number | null;
+	} = { carId: null, fuelCapacity: null, totalLaps: null, shiftRpm: null, rpmLimit: null };
+
+	private updateMeta(packet: TGt7Packet): void {
+		const next = {
+			carId: packet.carCode > 0 ? `gt7:${packet.carCode}` : null,
+			// Electric cars report 100 (a battery share), not litres.
+			fuelCapacity: packet.fuelCapacity > 0 ? packet.fuelCapacity : null,
+			totalLaps: packet.totalLaps > 0 ? packet.totalLaps : null,
+			shiftRpm: packet.rpmAlertMin > 0 ? packet.rpmAlertMin : null,
+			rpmLimit: packet.rpmLimiter > 0 ? packet.rpmLimiter : null,
+		};
+		const changed = (Object.keys(next) as (keyof typeof next)[]).some(
+			key => next[key] !== this.meta[key],
+		);
+		if (changed) {
+			this.meta = next;
+			this.emitSession();
+		}
 	}
 
 	private handleMessage(message: Buffer): void {
@@ -113,6 +146,7 @@ export class Gt7Source implements TTelemetrySource {
 
 		const frame = this.normalizer.push(packet, this.lastPacketAt);
 		if (!frame) return;
+		this.updateMeta(packet);
 		this.sink.frame(frame);
 
 		const lap = this.lapTracker.push(frame, packet.lastLapMs);

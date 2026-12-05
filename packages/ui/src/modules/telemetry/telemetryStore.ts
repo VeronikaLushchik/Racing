@@ -7,6 +7,7 @@ import {
 	TSourceDescriptor,
 	TSourceKind,
 	TTelemetryFrame,
+	TTrackStatus,
 	TWeatherSample,
 } from '@racing/shared';
 
@@ -55,6 +56,8 @@ export interface TTelemetryMeta {
 	sessionEndedAt: number | null;
 	/** Playback speed of a replayed source (replay, F1, demo); null for live GT7. */
 	playbackRate: number | null;
+	/** Race control now (safety car, VSC…); null when the source does not say. */
+	trackStatus: TTrackStatus | null;
 }
 
 const initialMeta: TTelemetryMeta = {
@@ -71,6 +74,7 @@ const initialMeta: TTelemetryMeta = {
 	bestLapMs: null,
 	weather: [],
 	sessionEndedAt: null,
+	trackStatus: null,
 };
 
 type TListener = () => void;
@@ -185,6 +189,7 @@ export class TelemetryStore {
 				bestLapMs: null,
 				weather: [],
 				sessionEndedAt: null,
+				trackStatus: null,
 			});
 			void this.restoreLaps(session.sessionId);
 		} else {
@@ -195,6 +200,8 @@ export class TelemetryStore {
 	private handleFrame(frame: TTelemetryFrame): void {
 		this.latestFrame = frame;
 		this.frameVersion += 1;
+		const trackStatus = frame.trackStatus ?? null;
+		if (trackStatus !== this.meta.trackStatus) this.updateMeta({ trackStatus });
 		this.setupEvidence.push(frame);
 		this.buffer.push({
 			t: frame.t,
@@ -227,7 +234,10 @@ export class TelemetryStore {
 		recorder.push(frame);
 	}
 
-	private handleLap(summary: TLapSummary): void {
+	private handleLap(incoming: TLapSummary): void {
+		// A lap run partly behind a safety car, VSC or red flag says nothing about pace: it counts
+		// as invalid for every model (pace, consistency, degradation, the ideal lap).
+		const summary = incoming.isNeutralised ? { ...incoming, isValid: false } : incoming;
 		const trackLength = this.meta.session?.trackLength ?? null;
 		const recorded = this.lapRecorders.get(summary.lap)?.finish(summary, trackLength) ?? null;
 		this.lapRecorders.delete(summary.lap);

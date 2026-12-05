@@ -36,6 +36,8 @@ export interface TStrategyInput {
 	warmUpLossS: number;
 	/** Chance a safety car starts on any green lap, 0..1. */
 	safetyCarChance: number;
+	/** Laps from now that are already neutralised (a safety car or VSC out now). */
+	neutralisedLaps?: number;
 	runs?: number;
 	seed?: number;
 }
@@ -120,6 +122,11 @@ export const simulateStrategy = (input: TStrategyInput): TStrategyResult | null 
 
 		isSafetyCar.fill(0);
 		let hadSafetyCar = false;
+		// A safety car out now is not a chance but a fact: its laps are neutralised in every run.
+		for (let j = 1; j <= Math.min(laps, input.neutralisedLaps ?? 0); j += 1) {
+			isSafetyCar[j] = 1;
+			hadSafetyCar = true;
+		}
 		for (let j = 1; j <= laps; j += 1) {
 			if (!isSafetyCar[j] && random() < input.safetyCarChance) {
 				const length = SC_MIN_LAPS + Math.floor(random() * (SC_MAX_LAPS - SC_MIN_LAPS + 1));
