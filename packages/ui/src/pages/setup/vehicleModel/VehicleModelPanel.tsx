@@ -47,7 +47,7 @@ const VehicleModelPanel: FC<VehicleModelPanelProps> = props => {
 					{t(`setup.model.badge.${level}` as TTranslationKey)}
 				</span>
 
-				{level !== 'steering' && (
+				{(hasYawRate || hasYawResult) && (
 					<>
 						<p className={classes.subtitle}>{t('setup.model.yawTitle')}</p>
 						<div className={classes.cells}>
@@ -85,7 +85,7 @@ const VehicleModelPanel: FC<VehicleModelPanelProps> = props => {
 						</p>
 					</>
 				)}
-				{level === 'steering' && !hasYawRate && (
+				{!hasYawRate && !hasYawResult && (
 					<p className={classes.muted}>{t('setup.model.noYaw')}</p>
 				)}
 

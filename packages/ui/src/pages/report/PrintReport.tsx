@@ -132,7 +132,9 @@ const PrintReport: FC<PrintReportProps> = props => {
 	}, [fileTitle]);
 
 	useEffect(() => {
-		// Charts draw on the first frames; render the PDF once they are on the page.
+		// "Export PDF" opened this view, so the file is what was asked for. Charts draw on the
+		// first frames; render once they are on the page. Without a lap there is nothing to print.
+		if (!report) return undefined;
 		const timer = window.setTimeout(download, 1500);
 		return () => window.clearTimeout(timer);
 		// Only once, when the report opens.

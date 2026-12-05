@@ -24,7 +24,8 @@ export const improvementTitle = (t: TTranslate, item: TImprovement): string => {
 export const improvementText = (t: TTranslate, item: TImprovement): string => {
 	switch (item.kind) {
 		case 'corner':
-			return item.insight
+			// "Same as the reference" explains nothing about a corner that lost time.
+			return item.insight && item.insight.kind !== 'similar'
 				? t(
 						'report.improve.corner',
 						item.corner,

@@ -643,6 +643,20 @@ export const buildImportedSession = (
 				  Math.max(...slipAngles.map(wheel => maxAbs(wheel.values))) < 1.5
 				? RAD_TO_DEG
 				: 1;
+	// Suspension is kept in metres; loggers write mm (or cm). Without a unit, a travel of more
+	// than 2 can only be mm.
+	const suspensionUnit = suspension ? unitOf(suspension[0]) : '';
+	const suspensionFactor = !suspension
+		? 1
+		: suspensionUnit === 'mm'
+			? 0.001
+			: suspensionUnit === 'cm'
+				? 0.01
+				: suspensionUnit === 'm'
+					? 1
+					: Math.max(...suspension.map(wheel => maxAbs(wheel.values))) > 2
+						? 0.001
+						: 1;
 	const tyreLoads = findWheels(lookup, WHEEL_BASES.tyreLoads);
 	const loadFactor =
 		tyreLoads && Math.max(...tyreLoads.map(wheel => maxAbs(wheel.values))) < 100 ? 1000 : 1;
@@ -677,7 +691,7 @@ export const buildImportedSession = (
 			hasFuel: fuelOf !== null,
 			hasSectors: trackLength !== null,
 			hasOpponents: false,
-			hasMeasuredG: gLatChannel !== null && gLongOf !== null,
+			hasMeasuredG: gLatChannel !== null,
 			hasWheelSpeeds: wheelSpeeds !== null || radius !== null || tyreRadius !== null,
 			hasSuspension: suspension !== null,
 			hasEngineTemps: waterOf !== null || oilOf !== null,
@@ -752,7 +766,7 @@ export const buildImportedSession = (
 			fuel: fuelOf ? fuelOf(i) : null,
 			position: positionOf && positionOf(i) > 0 ? Math.round(positionOf(i)) : null,
 			wheelSpeeds: wheelSpeedsOf(i),
-			suspension: wheelTuple(suspension, i),
+			suspension: wheelTuple(suspension, i, suspensionFactor),
 			waterTemp: waterOf ? waterOf(i) : null,
 			oilTemp: oilOf ? oilOf(i) : null,
 			// The recorder's yaw sign is the one that gives −v·r/g as lateral G; flip it so a

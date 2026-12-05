@@ -54,8 +54,17 @@ export const startRelayServer = (port: number, dataDir: string): http.Server => 
 				return sendJson(res, 200, listImports(dataDir));
 			}
 			if (url.pathname === '/api/report/pdf' && req.method === 'POST') {
+				// JSON only: a cross-site form or text/plain post cannot skip the CORS preflight.
+				if (!req.headers['content-type']?.startsWith('application/json')) {
+					return sendJson(res, 415, { messageKey: 'reportBadRequest' });
+				}
 				const body = await readBody(req, MAX_REPORT_BYTES);
-				const request: unknown = JSON.parse(body.toString('utf8'));
+				let request: unknown = null;
+				try {
+					request = JSON.parse(body.toString('utf8'));
+				} catch {
+					// Falls through to the bad request below.
+				}
 				if (!isReportRequest(request)) {
 					return sendJson(res, 400, { messageKey: 'reportBadRequest' });
 				}

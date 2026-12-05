@@ -138,7 +138,7 @@ How raw logs are read:
   units in brackets (`Speed [km/h]`) are understood, and so is gzip. Column names are matched by
   aliases (`t_s`/`time`, `speed_ms`/`speed`, `x`/`z` or `x`/`y`, `last_lap_ms`, `tyre_fl`,
   `wheel_fl`…), units by name or size: pedals as 0–1, % or 0–255 bytes, yaw rate in °/s or rad/s, slip
-  angles in ° or rad, tyre loads in N or kg.
+  angles in ° or rad, tyre loads in N or kN, suspension in m, cm or mm.
 - **Laps** come from the lap counter, the lap position, or, without one, from where the car crosses
   the line: a log that starts and ends on the line keeps its first and last laps, and a single closed
   lap logged with the counter at 0 (a teammate's best lap) counts as lap 1.

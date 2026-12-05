@@ -23,7 +23,11 @@ const getBrowser = async (): Promise<Browser> => {
 	if (!browserPromise) {
 		browserPromise = import('puppeteer')
 			.then(({ default: puppeteer }) =>
-				puppeteer.launch({ headless: true, args: ['--no-sandbox'] }),
+				puppeteer.launch({
+					headless: true,
+					// Chrome's sandbox cannot start as root (containers); elsewhere keep it on.
+					args: process.getuid?.() === 0 ? ['--no-sandbox'] : [],
+				}),
 			)
 			.catch(error => {
 				browserPromise = null;
@@ -51,11 +55,26 @@ export const isReportRequest = (value: unknown): value is TReportRequest => {
 	);
 };
 
+/**
+ * The document arrives over HTTP, so it is untrusted: it may load nothing but inline data
+ * (charts are data: URLs) and web fonts. No page on the network, the LAN or this machine can be
+ * fetched into the PDF.
+ */
+const isAllowedResource = (url: string): boolean =>
+	/^(data|blob|about):/.test(url) || /^https:\/\/fonts\.(googleapis|gstatic)\.com\//.test(url);
+
 /** Renders the report document to an A4 PDF with page numbers in the footer. */
 export const renderReportPdf = async (request: TReportRequest): Promise<Buffer> => {
 	const browser = await getBrowser();
 	const page = await browser.newPage();
 	try {
+		await page.setJavaScriptEnabled(false);
+		await page.setRequestInterception(true);
+		page.on('request', request => {
+			if (request.isInterceptResolutionHandled()) return;
+			if (isAllowedResource(request.url())) void request.continue();
+			else void request.abort('blockedbyclient');
+		});
 		await page.setContent(request.html, { waitUntil: 'load', timeout: 60000 });
 		await page.evaluate(() => document.fonts.ready.then(() => undefined));
 		const pdf = await page.pdf({
@@ -70,7 +89,8 @@ export const renderReportPdf = async (request: TReportRequest): Promise<Buffer> 
 		});
 		return Buffer.from(pdf);
 	} finally {
-		await page.close();
+		// A crashed page fails to close too; keep the original error.
+		await page.close().catch(() => undefined);
 	}
 };
 

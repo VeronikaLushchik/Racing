@@ -87,7 +87,8 @@ export const slipAngles = (
 		slipForFriction(frontMu, peakMu[0], PEAK_SLIP_DEG[0]) +
 		Math.sign(input.gLat) * extraFrontDeg;
 	// The loaded outside tyre runs a touch less slip than the inside one (toe, compliance).
-	const split = 0.04;
+	// gLat > 0 is a right-hander, where the left wheels are on the outside.
+	const split = 0.04 * (Math.sign(input.gLat) || 1);
 	return [front * (1 - split), front * (1 + split), rear * (1 - split), rear * (1 + split)].map(
 		value => Number(value.toFixed(3)),
 	) as TWheelTuple<number>;

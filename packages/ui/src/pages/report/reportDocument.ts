@@ -45,7 +45,6 @@ export const buildReportDocument = (
 <html lang="${document.documentElement.lang || 'en'}" style="${vars}">
 <head>
 <meta charset="utf-8" />
-<base href="${window.location.origin}/" />
 <title>${escapeHtml(title)}</title>
 <style>${collectStyles()}</style>
 <style>html, body { margin: 0; background: #ffffff; }</style>
