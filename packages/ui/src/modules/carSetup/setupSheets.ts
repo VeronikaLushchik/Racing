@@ -15,6 +15,9 @@ export interface TSetupSheet {
 	name: string;
 	values: TSetupValues;
 	updatedAt: number;
+	/** Car and track of the session the sheet was made in; picked again when they come back. */
+	carId?: string | null;
+	track?: string | null;
 }
 
 interface TSetupState {
@@ -52,13 +55,32 @@ class SetupSheetStore {
 		return () => this.listeners.delete(listener);
 	};
 
-	create(name: string): void {
-		const sheet: TSetupSheet = { id: newId(), name, values: {}, updatedAt: Date.now() };
+	create(name: string, carId: string | null = null, track: string | null = null): void {
+		const sheet: TSetupSheet = {
+			id: newId(),
+			name,
+			values: {},
+			updatedAt: Date.now(),
+			carId,
+			track,
+		};
 		this.save({ sheets: [...this.state.sheets, sheet], activeId: sheet.id });
 	}
 
 	select(id: string): void {
 		this.save({ ...this.state, activeId: id });
+	}
+
+	/**
+	 * Puts the sheet made for this car on it: the one for the same car and track, else the
+	 * latest one for the car. Keeps the current choice when no sheet knows the car.
+	 */
+	selectForCar(carId: string, track: string | null): void {
+		const forCar = this.state.sheets.filter(sheet => sheet.carId === carId);
+		const match =
+			forCar.find(sheet => track !== null && sheet.track === track) ??
+			[...forCar].sort((a, b) => b.updatedAt - a.updatedAt)[0];
+		if (match && match.id !== this.state.activeId) this.select(match.id);
 	}
 
 	update(id: string, patch: Partial<Pick<TSetupSheet, 'name' | 'values'>>): void {
@@ -98,6 +120,8 @@ class SetupSheetStore {
 							name: typeof item.name === 'string' ? item.name : '—',
 							values: cleanValues(item.values),
 							updatedAt: typeof item.updatedAt === 'number' ? item.updatedAt : 0,
+							carId: typeof item.carId === 'string' ? item.carId : null,
+							track: typeof item.track === 'string' ? item.track : null,
 						}))
 				: [];
 			const activeId =
