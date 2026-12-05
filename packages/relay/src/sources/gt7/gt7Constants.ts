@@ -77,4 +77,10 @@ export const GT7_FLAGS = {
 	revLimiterAlert: 1 << 5,
 	handBrake: 1 << 6,
 	lights: 1 << 7,
+	highBeam: 1 << 8,
+	lowBeam: 1 << 9,
+	/** Active stability management braking single wheels. */
+	asmActive: 1 << 10,
+	/** Traction control cutting power. */
+	tcsActive: 1 << 11,
 } as const;

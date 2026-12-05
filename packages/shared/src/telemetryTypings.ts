@@ -65,6 +65,14 @@ export interface TTelemetryFrame {
 	slipAngles?: TWheelTuple<number> | null;
 	/** Vertical load on each tyre, N. */
 	tyreLoads?: TWheelTuple<number> | null;
+	/**
+	 * Driver aids at work now, 0–1 (1 = intervening; a source with only on/off sends 0 or 1):
+	 * ABS releasing the brakes, traction control cutting power, stability control (GT7 ASM)
+	 * braking single wheels. Null when the source does not say.
+	 */
+	absActive?: number | null;
+	tcActive?: number | null;
+	stabilityActive?: number | null;
 }
 
 export interface TLapSummary {
@@ -112,6 +120,10 @@ export interface TSourceCapabilities {
 	/** Tyre slip angles and vertical loads: enough for the tyre model. */
 	hasSlipAngles?: boolean;
 	hasTyreLoads?: boolean;
+	/** The source says when ABS, traction control or stability control intervene. */
+	hasAbsActivity?: boolean;
+	hasTcActivity?: boolean;
+	hasStabilityActivity?: boolean;
 	/** The source reports weather (`weather` messages). GT7 does not: the driver enters it. */
 	hasWeather?: boolean;
 }

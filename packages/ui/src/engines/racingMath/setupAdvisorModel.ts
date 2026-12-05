@@ -95,6 +95,17 @@ export const OVERSTEER_RATIO = 0.88;
 export const COUNTER_STEER_SHARE = 0.04;
 /** Share of braking or traction samples with a locking or spinning wheel worth acting on. */
 export const SLIP_SHARE = 0.05;
+/**
+ * Share of hard-braking samples with ABS releasing the brakes, of throttle samples with traction
+ * control cutting power, and of corner samples with stability control braking a wheel, worth
+ * acting on. An aid that works this often hides the locking, wheelspin or slide it catches, and
+ * costs time: the stop gets longer, the drive out of the corner weaker.
+ */
+export const ABS_SHARE = 0.1;
+export const TC_SHARE = 0.08;
+export const STABILITY_SHARE = 0.04;
+/** Above this the aid counts as intervening in a sample (sources may send a strength). */
+const AID_ON = 0.5;
 /** Share of fast samples on the bump stops that means the floor touches. */
 export const BOTTOMING_SHARE = 0.05;
 /** Front-to-rear tyre temperature gap that shows one axle doing more work, °C. */
@@ -132,6 +143,19 @@ export interface TPhaseBalance {
 	ratio: number | null;
 	/** Share of samples steering against the corner. */
 	counterSteerShare: number;
+}
+
+/** How often the driver aids worked; a share is null when the source does not report it. */
+export interface TAidEvidence {
+	/** Hard-braking samples, and the share with ABS releasing the brakes. */
+	brakingSamples: number;
+	absShare: number | null;
+	/** Throttle samples, and the share with traction control cutting power. */
+	tractionSamples: number;
+	tcShare: number | null;
+	/** Corner samples, and the share with stability control at work. */
+	cornerSamples: number;
+	stabilityShare: number | null;
 }
 
 export interface TAxleSlip {
@@ -290,7 +314,17 @@ export interface TSetupEvidence {
 	steering: TSteerFit | null;
 	/** Yaw response, roll and pitch, and the tyre model when the data has slip angles and loads. */
 	dynamics: TDynamicsEvidence;
+	/** ABS, traction control and stability control at work. */
+	aids: TAidEvidence;
 }
+
+const emptyAids = () => ({
+	braking: 0,
+	traction: 0,
+	corner: 0,
+	seen: { abs: false, tc: false, stability: false },
+	active: { abs: 0, tc: 0, stability: 0 },
+});
 
 /** Collects evidence from live frames; one per session, reset after a setup change. */
 export class SetupEvidenceCollector {
@@ -316,6 +350,7 @@ export class SetupEvidenceCollector {
 		fast: emptySums(),
 	};
 	private readonly dynamics = new DynamicsCollector();
+	private aids = emptyAids();
 	private cached: TSetupEvidence | null = null;
 	private cachedVersion = -1;
 
@@ -333,6 +368,7 @@ export class SetupEvidenceCollector {
 		this.tyres = { samples: 0, front: 0, rear: 0 };
 		this.gradient = { slow: emptySums(), medium: emptySums(), fast: emptySums() };
 		this.dynamics.reset();
+		this.aids = emptyAids();
 		this.version += 1;
 	}
 
@@ -384,14 +420,18 @@ export class SetupEvidenceCollector {
 			const slip = wheels.map(wheel => (wheel - frame.speed) / frame.speed);
 			const front = Math.min(slip[0], slip[1]);
 			const rear = Math.min(slip[2], slip[3]);
+			// Slip the ABS or TC is holding at the limit is the aid at work, not a lock-up or
+			// wheelspin the setup lets happen; it is counted as aid activity instead.
+			const isAbs = (frame.absActive ?? 0) >= AID_ON;
+			const isTc = (frame.tcActive ?? 0) >= AID_ON;
 			if (frame.brake >= 0.3) {
 				this.braking.samples += 1;
-				if (front <= -SLIP_LIMIT) this.braking.front += 1;
-				if (rear <= -SLIP_LIMIT) this.braking.rear += 1;
+				if (!isAbs && front <= -SLIP_LIMIT) this.braking.front += 1;
+				if (!isAbs && rear <= -SLIP_LIMIT) this.braking.rear += 1;
 			} else if (frame.throttle >= EXIT_THROTTLE) {
 				this.traction.samples += 1;
-				if (Math.max(slip[0], slip[1]) >= SLIP_LIMIT) this.traction.front += 1;
-				if (Math.max(slip[2], slip[3]) >= SLIP_LIMIT) this.traction.rear += 1;
+				if (!isTc && Math.max(slip[0], slip[1]) >= SLIP_LIMIT) this.traction.front += 1;
+				if (!isTc && Math.max(slip[2], slip[3]) >= SLIP_LIMIT) this.traction.rear += 1;
 			}
 		}
 
@@ -411,9 +451,30 @@ export class SetupEvidenceCollector {
 		}
 
 		this.dynamics.push(frame, cornerPhase(frame));
+		this.pushAids(frame, absG);
 
 		if (this.frames % SUMMARY_EVERY_FRAMES === 0) {
 			this.version += 1;
+		}
+	}
+
+	private pushAids(frame: TTelemetryFrame, absG: number): void {
+		const aids = this.aids;
+		const count = (value: number | null | undefined, key: 'abs' | 'tc' | 'stability') => {
+			if (value === null || value === undefined) return;
+			aids.seen[key] = true;
+			if (value >= AID_ON) aids.active[key] += 1;
+		};
+		if (frame.brake >= 0.3 && frame.speed >= MIN_SLIP_SPEED_KMH) {
+			aids.braking += 1;
+			count(frame.absActive, 'abs');
+		} else if (frame.throttle >= EXIT_THROTTLE && frame.speed >= 15) {
+			aids.traction += 1;
+			count(frame.tcActive, 'tc');
+		}
+		if (absG >= CORNER_G && frame.speed >= MIN_CORNER_SPEED_KMH) {
+			aids.corner += 1;
+			count(frame.stabilityActive, 'stability');
 		}
 	}
 
@@ -480,6 +541,18 @@ export class SetupEvidenceCollector {
 			tyres: this.tyres.samples > 0 ? { ...this.tyres } : null,
 			steering: fitSteering(this.gradient),
 			dynamics: this.dynamics.summary(),
+			aids: {
+				brakingSamples: this.aids.braking,
+				absShare: this.aids.seen.abs
+					? share(this.aids.active.abs, this.aids.braking)
+					: null,
+				tractionSamples: this.aids.traction,
+				tcShare: this.aids.seen.tc ? share(this.aids.active.tc, this.aids.traction) : null,
+				cornerSamples: this.aids.corner,
+				stabilityShare: this.aids.seen.stability
+					? share(this.aids.active.stability, this.aids.corner)
+					: null,
+			},
 		};
 		this.cachedVersion = this.version;
 		return this.cached;
@@ -518,6 +591,7 @@ export const SETUP_FIELDS = [
 	'lsdAccel',
 	'lsdBraking',
 	'brakeBalance',
+	'tractionControl',
 ] as const;
 
 export type TSetupField = (typeof SETUP_FIELDS)[number];
@@ -555,6 +629,7 @@ export const SETUP_FIELD_SPECS: Record<TSetupField, TFieldSpec> = {
 	lsdAccel: { min: 0, max: 60, step: 1, click: 5, unit: '' },
 	lsdBraking: { min: 0, max: 60, step: 1, click: 5, unit: '' },
 	brakeBalance: { min: -5, max: 5, step: 1, click: 1, unit: '' },
+	tractionControl: { min: 0, max: 5, step: 1, click: 1, unit: '' },
 };
 
 /* ----------------------------------------------------------------------------------------- */
@@ -586,7 +661,10 @@ export type TSetupAdviceId =
 	| 'softRoll'
 	| 'softPitch'
 	| 'frontTyresSaturate'
-	| 'rearTyresSaturate';
+	| 'rearTyresSaturate'
+	| 'absWorking'
+	| 'tcCutting'
+	| 'stabilityWorking';
 
 export type TAdviceMetric =
 	| 'ratio'
@@ -735,6 +813,24 @@ const RULE_CHANGES: Record<TSetupAdviceId, [TSetupField, 1 | -1][]> = {
 		['downforceR', 1],
 		['camberR', 1],
 	],
+	// ABS works mostly on the fronts: give the rears more of the braking.
+	absWorking: [
+		['brakeBalance', 1],
+		['lsdBraking', -1],
+	],
+	// TC cutting power: find traction in the car first, then let the TC do less.
+	tcCutting: [
+		['lsdInitial', -1],
+		['springR', -1],
+		['arbR', -1],
+		['tractionControl', -1],
+	],
+	// The stability control catches the rear on power: settle the rear instead.
+	stabilityWorking: [
+		['lsdAccel', -1],
+		['arbR', -1],
+		['downforceR', 1],
+	],
 };
 
 const roundTo = (value: number, step: number): number => {
@@ -830,8 +926,52 @@ export const adviseSetup = (
 		}
 	});
 
-	const { braking, traction } = evidence;
-	if (braking.samples >= MIN_SAMPLES.braking) {
+	const { braking, traction, aids } = evidence;
+	// With ABS working, what wheel speeds show as locking is the ABS holding the wheels at the
+	// limit: report the ABS, not a lock-up. The same for TC and wheelspin.
+	const isAbsWorking =
+		aids.absShare !== null &&
+		aids.brakingSamples >= MIN_SAMPLES.braking &&
+		aids.absShare >= ABS_SHARE;
+	const isTcWorking =
+		aids.tcShare !== null &&
+		aids.tractionSamples >= MIN_SAMPLES.traction &&
+		aids.tcShare >= TC_SHARE;
+	if (isAbsWorking) {
+		add(
+			'absWorking',
+			'share',
+			aids.absShare as number,
+			(aids.absShare as number) / ABS_SHARE,
+			aids.brakingSamples,
+			MIN_SAMPLES.braking,
+		);
+	}
+	if (isTcWorking) {
+		add(
+			'tcCutting',
+			'share',
+			aids.tcShare as number,
+			(aids.tcShare as number) / TC_SHARE,
+			aids.tractionSamples,
+			MIN_SAMPLES.traction,
+		);
+	}
+	if (
+		aids.stabilityShare !== null &&
+		aids.cornerSamples >= MIN_SAMPLES.phase &&
+		aids.stabilityShare >= STABILITY_SHARE
+	) {
+		add(
+			'stabilityWorking',
+			'share',
+			aids.stabilityShare,
+			aids.stabilityShare / STABILITY_SHARE,
+			aids.cornerSamples,
+			MIN_SAMPLES.phase,
+		);
+	}
+	if (!isAbsWorking && braking.samples >= MIN_SAMPLES.braking) {
 		// Only the axle that locks more: fixing both at once would cancel out.
 		if (braking.frontShare >= SLIP_SHARE && braking.frontShare >= braking.rearShare) {
 			add(
@@ -854,7 +994,7 @@ export const adviseSetup = (
 		}
 	}
 	if (traction.samples >= MIN_SAMPLES.traction) {
-		if (traction.rearShare >= SLIP_SHARE) {
+		if (!isTcWorking && traction.rearShare >= SLIP_SHARE) {
 			add(
 				'rearWheelspin',
 				'share',

@@ -516,6 +516,7 @@ const PrintReport: FC<PrintReportProps> = props => {
 			<section className={classes.section}>
 				<VehicleModelPanel
 					dynamics={evidence.dynamics}
+					aids={evidence.aids}
 					hasYawRate={!!session?.capabilities.hasYawRate}
 				/>
 			</section>

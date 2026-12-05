@@ -66,6 +66,10 @@ const PIT_LANE_OFFSET_M = 16;
 const FUEL_PER_LAP_L = 2.75;
 
 const WHEELBASE_M = 2.7;
+/** Front slip the demo ABS holds the wheels at instead of locking them. */
+const ABS_SLIP = 0.08;
+/** Rear wheelspin the demo traction control allows before it cuts power. */
+const TC_SLIP = 0.05;
 /** Road wheel angle at full steering lock, rad. */
 const MAX_WHEEL_ANGLE = 0.36;
 /** How far ahead the driver steers, s: the yaw response lag of the demo car. */
@@ -222,6 +226,8 @@ export class MockSource implements TTelemetrySource {
 				hasWheelSpeeds: true,
 				hasSuspension: true,
 				hasYawRate: true,
+				hasAbsActivity: true,
+				hasTcActivity: true,
 				hasSlipAngles: true,
 				hasTyreLoads: true,
 				hasEngineTemps: true,
@@ -340,14 +346,29 @@ export class MockSource implements TTelemetrySource {
 		// Wheel slip: light under braking, a lock-up when the driver dives too deep, wheelspin
 		// out of slow corners that gets worse as the rears wear.
 		const rearWear = (this.car.tyreWear[2] + this.car.tyreWear[3]) / 2;
+		// The GT3 car runs ABS and traction control: a dive too deep makes the ABS release the
+		// fronts short of a lock (slip held near its limit), and TC caps rear wheelspin.
 		let frontSlip = -0.012 * brake;
+		let absActive = 0;
 		if (mistake?.kind === 'lockup' && brake > 0.6) {
 			const toCorner = this.unwrapAfter(d, mistake.corner.start);
-			if (toCorner >= 0 && toCorner < 90) frontSlip = -0.11 - 0.06 * brake;
+			if (toCorner >= 0 && toCorner < 90) {
+				frontSlip = -ABS_SLIP - 0.015 * Math.abs(gaussian(this.random, 1));
+				absActive = 1;
+			}
+		} else if (brake > 0.9 && s.speed > 160 / 3.6) {
+			// The first, hardest part of a stop from high speed brushes the ABS.
+			frontSlip = -0.05;
+			absActive = this.random() < 0.5 ? 1 : 0;
 		}
 		let rearSlip = 0.006 * throttle;
+		let tcActive = 0;
 		if (throttle > 0.6 && s.gear <= 2 && Math.abs(gLat) > 0.4 && s.speed > 12) {
 			rearSlip = 0.015 + 0.06 * clamp((throttle - 0.8) / 0.2, 0, 1) * (1 + 1.5 * rearWear);
+			if (rearSlip > TC_SLIP) {
+				rearSlip = TC_SLIP + 0.01 * Math.abs(gaussian(this.random, 1));
+				tcActive = 1;
+			}
 		}
 		const isLeftTurn = curvature > 0;
 		const slip = [
@@ -455,6 +476,10 @@ export class MockSource implements TTelemetrySource {
 			yawRate,
 			slipAngles: slips,
 			tyreLoads: loads.map(load => Math.round(load)) as TWheelTuple<number>,
+			absActive,
+			tcActive,
+			// The GT3 car has no stability control.
+			stabilityActive: null,
 		};
 	}
 

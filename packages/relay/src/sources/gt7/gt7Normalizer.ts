@@ -78,6 +78,10 @@ export class Gt7Normalizer {
 			position: packet.racePosition > 0 ? packet.racePosition : null,
 			// The same gyro that gives lateral G: positive turning right.
 			yawRate: (packet.angularVelocity[1] * 180) / Math.PI,
+			// GT7 flags when TCS and ASM intervene; it says nothing about ABS.
+			absActive: null,
+			tcActive: packet.isTcsActive ? 1 : 0,
+			stabilityActive: packet.isAsmActive ? 1 : 0,
 			wheelSpeeds: quadOf(
 				packet.wheelRps.map((rps, i) => Math.abs(rps) * packet.tyreRadius[i] * 3.6),
 			),

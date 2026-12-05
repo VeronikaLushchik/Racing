@@ -91,6 +91,7 @@ export type TImportChannel =
 	| 'suspension'
 	| 'slipAngles'
 	| 'tyreLoads'
+	| 'driverAids'
 	| 'engineTemps'
 	| 'racePosition';
 

@@ -148,6 +148,7 @@ const SetupAdvisor: FC = () => {
 
 					<VehicleModelPanel
 						dynamics={evidence.dynamics}
+						aids={evidence.aids}
 						hasYawRate={!!capabilities?.hasYawRate}
 					/>
 

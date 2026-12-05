@@ -8,7 +8,7 @@ export interface TSetupRow {
 }
 
 export interface TSetupGroup {
-	key: 'suspension' | 'aero' | 'differential' | 'brakes';
+	key: 'suspension' | 'aero' | 'differential' | 'brakes' | 'aids';
 	rows: TSetupRow[];
 }
 
@@ -36,6 +36,7 @@ export const SETUP_GROUPS: TSetupGroup[] = [
 		],
 	},
 	{ key: 'brakes', rows: [{ key: 'brakeBalance', front: 'brakeBalance' }] },
+	{ key: 'aids', rows: [{ key: 'tractionControl', front: 'tractionControl' }] },
 ];
 
 /** Translation key of the setting a field belongs to, with its axle when it has one. */

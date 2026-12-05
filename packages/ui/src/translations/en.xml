@@ -709,4 +709,19 @@
 	<entry key="print.col.wear">Wear</entry>
 	<entry key="print.setupNoSheet">No setup sheet was entered, so the advice gives a direction only. Copy the setup into Car → Setup sheet for exact values.</entry>
 	<entry key="print.method">Laps are resampled every 2 m so that any two laps compare point by point. Clean laps are valid, not in or out laps, and within 107% of the best lap; pace and consistency use clean laps only. Corners are the speed minima of the best lap; for each corner the fastest version across the clean laps is the target, and the ideal lap is the best lap with every corner driven as well as that. Balance compares the steering used with the steering the corner needs (lateral G and speed); the understeer gradient comes from a bicycle model fitted to steering, curvature and lateral G. With a yaw rate the dynamic bicycle model adds the yaw response time and, with a real G sensor, the rear stepping out; with slip angles and tyre loads a Magic Formula tyre curve is fitted per axle, and the axle that runs past its peak first limits the car. Setup changes are rules of thumb: change one thing at a time and drive a few laps before judging it.</entry>
+	<entry key="setup.group.aids">Driver aids</entry>
+	<entry key="setup.field.tractionControl">Traction control (0 = off)</entry>
+	<entry key="setup.advice.absWorking.title">ABS works hard on the brakes</entry>
+	<entry key="setup.advice.absWorking.why">ABS releases the brakes in a large share of hard braking: the wheels sit at the lock limit and the stop gets longer. Brake a touch lighter at the first hit, or move the braking to the rear.</entry>
+	<entry key="setup.advice.tcCutting.title">Traction control cuts the power</entry>
+	<entry key="setup.advice.tcCutting.why">Traction control cuts power on many corner exits: the drive out is weaker than it could be. Find traction in the car first; lower the TC once the rear stays stable.</entry>
+	<entry key="setup.advice.stabilityWorking.title">Stability control catches the rear</entry>
+	<entry key="setup.advice.stabilityWorking.why">The stability control brakes single wheels in corners: the rear wants to step out and the aid hides it, at the cost of speed.</entry>
+	<entry key="setup.model.aidsTitle">Driver aids</entry>
+	<entry key="setup.model.abs">ABS worked in {0}% of hard braking.</entry>
+	<entry key="setup.model.tc">Traction control cut power in {0}% of throttle samples.</entry>
+	<entry key="setup.model.stability">Stability control worked in {0}% of corner samples.</entry>
+	<entry key="setup.model.aidsNote">With an aid working, wheel speeds do not show the locking or wheelspin it catches, so the advice reads the aid instead.</entry>
+	<entry key="upload.channel.driverAids">ABS / TC activity</entry>
+	<entry key="upload.channelUse.driverAids">When ABS, traction control or stability control intervene: the advisor reads them instead of locking and wheelspin it cannot see.</entry>
 </properties>

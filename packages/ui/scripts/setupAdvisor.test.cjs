@@ -222,3 +222,56 @@ test('an oversteering car gets a critical speed, and one speed cannot be fitted'
 	feed(single, 600, { speed: 120, gLat: 0.6 });
 	assert.equal(single.summary().steering, null);
 });
+
+test('ABS at work replaces the lock-up verdict and moves braking to the rear', () => {
+	const collector = new SetupEvidenceCollector();
+	feed(collector, 200, {
+		speed: 150,
+		brake: 0.8,
+		wheelSpeeds: [150, 150, 150, 150],
+		absActive: 0,
+	});
+	// ABS holds the fronts near the limit: wheel speeds alone would read as locking.
+	feed(collector, 60, {
+		speed: 150,
+		brake: 0.95,
+		wheelSpeeds: [135, 138, 150, 150],
+		absActive: 1,
+	});
+	const summary = collector.summary();
+	assert.ok(Math.abs(summary.aids.absShare - 60 / 260) < 1e-9);
+	assert.equal(summary.aids.tcShare, null);
+	const ids = adviseSetup(summary, { brakeBalance: 0 }, context).map(a => a.id);
+	assert.ok(ids.includes('absWorking'), ids.join());
+	assert.ok(!ids.includes('frontLocking'), ids.join());
+});
+
+test('traction control cutting power replaces wheelspin and can lower the TC', () => {
+	const collector = new SetupEvidenceCollector();
+	feed(collector, 300, {
+		speed: 160,
+		throttle: 1,
+		wheelSpeeds: [160, 160, 160, 160],
+		tcActive: 0,
+	});
+	feed(collector, 60, { speed: 90, throttle: 1, wheelSpeeds: [90, 90, 96, 96], tcActive: 1 });
+	const advice = adviseSetup(collector.summary(), { tractionControl: 3 }, context);
+	const ids = advice.map(a => a.id);
+	assert.ok(ids.includes('tcCutting'), ids.join());
+	assert.ok(!ids.includes('rearWheelspin'), ids.join());
+	const tc = advice.find(a => a.id === 'tcCutting');
+	assert.deepEqual(
+		tc.changes.find(change => change.field === 'tractionControl'),
+		{ field: 'tractionControl', direction: -1, from: 3, to: 2 },
+	);
+});
+
+test('without aid channels the shares are null and lock-ups are reported as before', () => {
+	const collector = new SetupEvidenceCollector();
+	feed(collector, 200, { speed: 150, brake: 0.8, wheelSpeeds: [150, 150, 150, 150] });
+	feed(collector, 40, { speed: 150, brake: 0.9, wheelSpeeds: [120, 140, 150, 150] });
+	const summary = collector.summary();
+	assert.equal(summary.aids.absShare, null);
+	assert.equal(summary.aids.stabilityShare, null);
+	assert.equal(adviseSetup(summary, {}, context)[0].id, 'frontLocking');
+});
