@@ -7,6 +7,7 @@ import {
 	measureCorner,
 	TCornerInsight,
 } from './ghostLapModel';
+import { analyseShifts, TEngineLimits, TShiftAnalysis } from './gearShiftModel';
 import { adviseSetup, TSetupAdvice, TSetupEvidence, TSetupValues } from './setupAdvisorModel';
 import { buildTrailBraking, TTrailBrakingReport } from './trailBrakingModel';
 import { fitLine } from './tyreDegradationModel';
@@ -53,6 +54,12 @@ export const INVALID_SHARE = 0.25;
 export const MIN_CORNER_GAIN_S = 0.03;
 /** Average time lost to the best lap above which consistency is worth working on, s. */
 export const CONSISTENCY_GAIN_S = 0.3;
+/** Full-throttle upshifts needed before shift timing is judged. */
+export const SHIFT_MIN_COUNT = 4;
+/** Share of early upshifts worth a remark. */
+export const SHIFT_EARLY_SHARE = 0.4;
+/** Share of the full-throttle distance on the limiter worth a remark. */
+export const LIMITER_SHARE = 0.05;
 /** Improvements listed in the report. */
 const MAX_IMPROVEMENTS = 6;
 
@@ -118,7 +125,11 @@ export type TDrivingFindingId =
 	| 'trackLimits'
 	| 'trailStraight'
 	| 'trailAbrupt'
-	| 'trailOver';
+	| 'trailOver'
+	| 'shiftEarly'
+	| 'shiftLimiter'
+	| 'gearingShort'
+	| 'gearTooHigh';
 
 export interface TDrivingFinding {
 	id: TDrivingFindingId;
@@ -174,6 +185,8 @@ export interface TSessionReport {
 	improvements: TImprovement[];
 	/** Trail braking at each braked corner of the best lap; null without corners. */
 	trailBraking: TTrailBrakingReport | null;
+	/** Gear changes and revs over the compared laps; null without revs. */
+	shifts: TShiftAnalysis | null;
 }
 
 export interface TSessionReportInput {
@@ -182,6 +195,8 @@ export interface TSessionReportInput {
 	setup: TSetupValues | null;
 	tyreWindowC: { min: number; max: number };
 	weather: TWeatherView | null;
+	/** Shift point and limiter the source reports (GT7); estimated when missing. */
+	engine?: TEngineLimits | null;
 }
 
 const mean = (values: number[]): number =>
@@ -325,7 +340,7 @@ const percentOf = (share: number): number => Math.round(share * 100);
 
 /** The debrief for one session. Needs at least one completed lap. */
 export const buildSessionReport = (input: TSessionReportInput): TSessionReport | null => {
-	const { records, evidence, setup, tyreWindowC, weather } = input;
+	const { records, evidence, setup, tyreWindowC, weather, engine = null } = input;
 	if (records.length === 0) {
 		return null;
 	}
@@ -449,6 +464,22 @@ export const buildSessionReport = (input: TSessionReportInput): TSessionReport |
 	if (trailBraking?.abruptRelease.length) {
 		findings.push({ id: 'trailAbrupt', args: [cornerList(trailBraking.abruptRelease)] });
 	}
+	const shifts = analyseShifts(compared, corners, engine);
+	if (shifts && shifts.upshifts >= SHIFT_MIN_COUNT && shifts.earlyShare >= SHIFT_EARLY_SHARE) {
+		findings.push({
+			id: 'shiftEarly',
+			args: [percentOf(shifts.earlyShare), Math.round(shifts.shiftRpm)],
+		});
+	}
+	if (shifts?.hasLimits && shifts.limiterShare >= LIMITER_SHARE) {
+		findings.push({ id: 'shiftLimiter', args: [percentOf(shifts.limiterShare)] });
+	}
+	if (shifts?.hasLimits && shifts.topGearLimiterLaps > compared.length / 2) {
+		findings.push({ id: 'gearingShort', args: [] });
+	}
+	if (shifts?.highGearCorners.length) {
+		findings.push({ id: 'gearTooHigh', args: [cornerList(shifts.highGearCorners)] });
+	}
 	if (records.length >= 4 && summary.invalidLapCount / records.length >= INVALID_SHARE) {
 		findings.push({ id: 'trackLimits', args: [summary.invalidLapCount] });
 	}
@@ -513,5 +544,6 @@ export const buildSessionReport = (input: TSessionReportInput): TSessionReport |
 		weatherAdvice: weather ? weatherAdvice(weather) : [],
 		improvements: ranked,
 		trailBraking,
+		shifts,
 	};
 };

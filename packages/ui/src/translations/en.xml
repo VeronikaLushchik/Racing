@@ -550,6 +550,10 @@
 	<entry key="report.finding.trailStraight">In {0} you finish braking before turning in. Keep a little brake as you turn in and ease it off towards the apex: the front tyres stay loaded and the car turns better.</entry>
 	<entry key="report.finding.trailAbrupt">In {0} you come off the brake in one step. Release it gradually towards the apex so the car does not pitch back and lose front grip.</entry>
 	<entry key="report.finding.trailOver">In {0} you are still braking past the apex. Release earlier and let the car roll through the apex: braking there costs exit speed.</entry>
+	<entry key="report.finding.shiftEarly">{0}% of your full-throttle upshifts come before {1} rpm, well short of the shift light. Hold the gear until the lights: an early shift drops the car out of its power band.</entry>
+	<entry key="report.finding.shiftLimiter">{0}% of the full-throttle distance is spent on the rev limiter. Shift as the lights come on: on the limiter the engine cuts power.</entry>
+	<entry key="report.finding.gearingShort">You hit the limiter in top gear on most laps. The gearing is too short for this track: lengthen the final drive.</entry>
+	<entry key="report.finding.gearTooHigh">In {0} you go back to full throttle at low revs. Take one gear lower: the engine pulls harder on the exit.</entry>
 	<entry key="analyst.sectionTrail">Braking and trail braking</entry>
 	<entry key="analyst.sectionTrailHint">How the brake comes off in every braked corner, against the lap that drove it fastest.</entry>
 	<entry key="trail.title">Trail braking</entry>
