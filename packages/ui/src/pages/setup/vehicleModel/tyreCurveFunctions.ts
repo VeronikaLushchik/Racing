@@ -59,7 +59,6 @@ export const buildTyreCurveOption = (
 		animation: false,
 		backgroundColor: 'transparent',
 		grid: { left: 44, right: 16, top: 28, bottom: 36 },
-		legend: undefined,
 		tooltip: {
 			trigger: 'axis',
 			backgroundColor: theme['--surface-raised'],

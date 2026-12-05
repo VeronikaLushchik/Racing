@@ -82,9 +82,12 @@ class TupleBuffer {
 		this.count = Math.min(BUFFER_SIZE, this.count + 1);
 	}
 
+	/** Calls `fn` with each row; the row array is reused, so copy what must outlive the call. */
 	forEach(fn: (row: Float64Array) => void): void {
+		const row = new Float64Array(this.width);
 		for (let i = 0; i < this.count; i += 1) {
-			fn(this.data.subarray(i * this.width, (i + 1) * this.width));
+			for (let j = 0; j < this.width; j += 1) row[j] = this.data[i * this.width + j];
+			fn(row);
 		}
 	}
 
@@ -132,8 +135,11 @@ export const fitLinear = (
 	const k = xIndices.length + 1;
 	const ata = Array.from({ length: k }, () => new Array<number>(k + 1).fill(0));
 	let n = 0;
+	const x = new Array<number>(k).fill(1);
 	buffer.forEach(row => {
-		const x = [1, ...xIndices.map(i => row[i])];
+		xIndices.forEach((index, i) => {
+			x[i + 1] = row[index];
+		});
 		const y = row[yIndex];
 		n += 1;
 		for (let i = 0; i < k; i += 1) {
@@ -181,31 +187,47 @@ export interface TTyreCurve {
  * Fits μ = D·sin(C·atan(B·α)) to (α, μ) pairs: a grid over the peak slip angle, with D solved
  * in closed form for each (D = Σμ·s / Σs², s the shape).
  */
-export const fitTyreCurve = (points: [number, number][]): TTyreCurve | null => {
-	if (points.length < MIN_DYNAMICS_SAMPLES.tyre) return null;
-	let best: { d: number; peak: number; sse: number } | null = null;
-	for (let peak = 2; peak <= 16; peak += 0.1) {
+export const fitTyreCurve = (all: [number, number][]): TTyreCurve | null => {
+	if (all.length < MIN_DYNAMICS_SAMPLES.tyre) return null;
+	// A spread-out subset is plenty for two parameters and keeps the fit quick.
+	const stride = Math.max(1, Math.floor(all.length / 1500));
+	const points = stride > 1 ? all.filter((_, i) => i % stride === 0) : all;
+	const tryPeak = (peak: number) => {
 		let ms = 0;
 		let ss = 0;
-		points.forEach(([alpha, mu]) => {
-			const s = magicFormula(alpha, 1, peak);
-			ms += mu * s;
-			ss += s * s;
+		const shapes = points.map(([alpha, mu]) => {
+			const shape = magicFormula(alpha, 1, peak);
+			ms += mu * shape;
+			ss += shape * shape;
+			return shape;
 		});
-		if (ss <= 0) continue;
+		if (ss <= 0) return null;
 		const d = ms / ss;
 		let sse = 0;
-		points.forEach(([alpha, mu]) => {
-			const e = mu - magicFormula(alpha, d, peak);
+		points.forEach(([, mu], i) => {
+			const e = mu - d * shapes[i];
 			sse += e * e;
 		});
-		if (!best || sse < best.sse) best = { d, peak, sse };
+		return { d, peak, sse };
+	};
+	let best: { d: number; peak: number; sse: number } | null = null;
+	const consider = (peak: number) => {
+		const fit = tryPeak(peak);
+		if (fit && (!best || fit.sse < best.sse)) best = fit;
+	};
+	for (let peak = 2; peak <= 16; peak += 0.5) consider(peak);
+	const coarse = (best as { peak: number } | null)?.peak;
+	if (coarse !== undefined) {
+		for (let peak = coarse - 0.5; peak <= coarse + 0.5; peak += 0.05) {
+			if (peak > 0.5) consider(peak);
+		}
 	}
+	best = best as { d: number; peak: number; sse: number } | null;
 	if (!best || best.d <= 0) return null;
 	const hard = points.filter(([, mu]) => mu >= 0.6 * (best as { d: number }).d);
 	const past = hard.filter(([alpha]) => alpha > (best as { peak: number }).peak).length;
 	return {
-		samples: points.length,
+		samples: all.length,
 		peakMu: best.d,
 		peakSlipDeg: Number(best.peak.toFixed(2)),
 		pastPeakShare: hard.length ? past / hard.length : 0,
@@ -539,13 +561,11 @@ class YawCorrelator {
 			const a = Math.exp(-dt / tauS);
 			let cp = 0;
 			let pp = 0;
-			for (let k = -MAX_LAG; k <= MAX_LAG; k += 1) {
-				let predicted = 0;
-				let h = 1 - a;
-				for (let j = 0; j <= k + 2 * MAX_LAG; j += 1) {
-					predicted += h * autoAt(k - j);
-					h *= a;
-				}
+			// P(k) = Σⱼ (1 − a)·aʲ·R(k − j) = (1 − a)·R(k) + a·P(k − 1), from where R starts.
+			let predicted = 0;
+			for (let k = -2 * MAX_LAG - MAX_LAG; k <= MAX_LAG; k += 1) {
+				predicted = (1 - a) * autoAt(k) + a * predicted;
+				if (k < -MAX_LAG) continue;
 				cp += this.cross[k + MAX_LAG] * predicted;
 				pp += predicted * predicted;
 			}
