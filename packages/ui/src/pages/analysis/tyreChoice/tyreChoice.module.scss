@@ -1,0 +1,113 @@
+@import 'src/ui/common/colors';
+@import 'src/ui/common/variables';
+@import 'src/ui/common/fonts';
+@import 'src/ui/common/boxStyles';
+
+.controls {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 16px 24px;
+	align-items: flex-start;
+
+	margin-bottom: 16px;
+}
+
+.laps_input {
+	width: 96px;
+}
+
+.verdict {
+	margin: 0 0 8px;
+	padding: 10px 12px;
+
+	border-left: 3px solid $stroke_active;
+	border-radius: 6px;
+	background-color: $surface_secondary;
+
+	@extend %font-body-md;
+	font-weight: 600;
+}
+
+.text {
+	margin: 0 0 12px;
+
+	@extend %font-body-sm;
+}
+
+.muted,
+.empty_text {
+	margin: 12px 0 0;
+
+	color: $text_secondary;
+	@extend %font-body-sm;
+}
+
+.table {
+	width: 100%;
+	border-collapse: collapse;
+
+	@extend %font-body-sm;
+
+	th,
+	td {
+		padding: 6px 8px;
+
+		text-align: left;
+		border-bottom: 1px solid $stroke_primary;
+	}
+
+	th {
+		color: $text_secondary;
+		font-weight: 500;
+	}
+
+	tr[data-is-measured='false'] td {
+		color: $text_secondary;
+	}
+}
+
+.compound_dot {
+	display: inline-block;
+	width: 10px;
+	height: 10px;
+	margin-right: 8px;
+
+	border-radius: 50%;
+
+	&[data-compound='soft'] {
+		background-color: #e10600;
+	}
+
+	&[data-compound='medium'] {
+		background-color: #ffd12e;
+	}
+
+	&[data-compound='hard'] {
+		background-color: #f0f0f0;
+	}
+}
+
+.plans {
+	@include flex-list;
+	gap: 6px;
+
+	margin: 16px 0 0;
+	padding-left: 20px;
+}
+
+.plan {
+	@extend %font-body-sm;
+
+	span {
+		margin-right: 12px;
+	}
+
+	&[data-is-best='true'] {
+		font-weight: 600;
+	}
+}
+
+.plan_gap {
+	color: $text_secondary;
+	@extend %font-numeric-sm;
+}

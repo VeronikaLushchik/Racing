@@ -1,3 +1,5 @@
+import fs from 'fs';
+
 import type { Browser } from 'puppeteer';
 
 /*
@@ -18,21 +20,47 @@ export interface TReportRequest {
 
 let browserPromise: Promise<Browser> | null = null;
 
+/** Chrome or Chromium installed the usual way, for when Puppeteer's own download is missing. */
+const SYSTEM_CHROMES = [
+	'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+	'/Applications/Chromium.app/Contents/MacOS/Chromium',
+	'/usr/bin/google-chrome',
+	'/usr/bin/google-chrome-stable',
+	'/usr/bin/chromium',
+	'/usr/bin/chromium-browser',
+	'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+	'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
+];
+
+/**
+ * Starts headless Chrome: Puppeteer's own (or PUPPETEER_EXECUTABLE_PATH), else the Chrome
+ * installed on the computer. `npm install` can skip Puppeteer's download (offline, a proxy,
+ * --ignore-scripts), and most machines have Chrome anyway.
+ */
+const launchBrowser = async (): Promise<Browser> => {
+	const { default: puppeteer } = await import('puppeteer');
+	const options = {
+		headless: true,
+		// Chrome's sandbox cannot start as root (containers); elsewhere keep it on.
+		args: process.getuid?.() === 0 ? ['--no-sandbox'] : [],
+	};
+	try {
+		return await puppeteer.launch(options);
+	} catch (error) {
+		const installed = SYSTEM_CHROMES.find(path => fs.existsSync(path));
+		if (!installed) throw error;
+		console.warn(`Puppeteer's Chrome did not start, using ${installed}`);
+		return puppeteer.launch({ ...options, executablePath: installed });
+	}
+};
+
 /** One headless browser for the life of the relay, started on the first report. */
 const getBrowser = async (): Promise<Browser> => {
 	if (!browserPromise) {
-		browserPromise = import('puppeteer')
-			.then(({ default: puppeteer }) =>
-				puppeteer.launch({
-					headless: true,
-					// Chrome's sandbox cannot start as root (containers); elsewhere keep it on.
-					args: process.getuid?.() === 0 ? ['--no-sandbox'] : [],
-				}),
-			)
-			.catch(error => {
-				browserPromise = null;
-				throw error;
-			});
+		browserPromise = launchBrowser().catch(error => {
+			browserPromise = null;
+			throw error;
+		});
 	}
 	const browser = await browserPromise;
 	if (!browser.connected) {

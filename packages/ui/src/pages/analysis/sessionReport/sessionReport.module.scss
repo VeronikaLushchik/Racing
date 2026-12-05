@@ -220,3 +220,11 @@
 	color: $system_dangerous;
 	@extend %font-body-sm;
 }
+
+.export_reason {
+	display: block;
+	margin-top: 4px;
+
+	color: $text_secondary;
+	word-break: break-word;
+}
