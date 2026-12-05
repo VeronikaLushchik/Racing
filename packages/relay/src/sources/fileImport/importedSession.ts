@@ -90,6 +90,11 @@ const ALIASES = {
 	waterTemp: ['watertemp', 'coolanttemp', 'watertempc'],
 	oilTemp: ['oiltemp', 'oiltempc'],
 	yawRate: ['yawratedps', 'yawrate', 'yawrates', 'yawvelocity', 'angularvelocityy'],
+	brakeBias: ['brakebias', 'brakebalance', 'bbal', 'brakebiasfront'],
+	ersStore: ['ersstore', 'ersstoreenergy', 'ersenergy', 'batterysoc', 'batterycharge', 'soc'],
+	damage: ['damage', 'cardamage', 'bodydamage'],
+	boost: ['boost', 'turboboost', 'boostbar', 'boostpressure'],
+	oilPressure: ['oilpressure', 'oilpress', 'oilpressurebar'],
 };
 
 const WHEEL_BASES = {
@@ -114,6 +119,7 @@ const WHEEL_BASES = {
 	slipAngles: ['slipangledeg', 'slipangle', 'tyreslipangle', 'tireslipangle'],
 	tyreLoads: ['wheelload', 'tyreload', 'tireload', 'wheelloadn', 'tyreloadn', 'normalload'],
 	suspension: ['suspensionheight', 'rideheight'],
+	tyrePressures: ['tyrepressure', 'tirepressure', 'tyrepress', 'tirepress', 'tyrepressurekpa'],
 };
 
 const normalizeName = (name: string): string => name.toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -191,6 +197,21 @@ const yawFactor = (channel: TChannel, name: string): number => {
 	if (unit.startsWith('deg') || unit === '°/s' || name.endsWith('dps')) return Math.PI / 180;
 	return maxAbs(channel.values) > 6 ? Math.PI / 180 : 1;
 };
+
+/** Tyre pressure to kPa from its unit, or from its size when the file gives none. */
+const pressureFactor = (channel: TChannel): number => {
+	const unit = unitOf(channel);
+	if (unit === 'psi') return 6.89476;
+	if (unit === 'bar') return 100;
+	if (unit === 'kpa') return 1;
+	const top = maxAbs(channel.values);
+	if (top < 10) return 100;
+	return top < 60 ? 6.89476 : 1;
+};
+
+/** A 0..1 share written as 0..1 or as a percentage. */
+const shareFactor = (channel: TChannel): number =>
+	unitOf(channel) === '%' || maxAbs(channel.values) > 1.5 ? 0.01 : 1;
 
 const wheelTuple = (
 	wheels: TWheelTuple<TChannel> | null,
@@ -686,6 +707,24 @@ export const buildImportedSession = (
 	const positionOf = reader(find(lookup, ALIASES.position));
 	const waterOf = reader(find(lookup, ALIASES.waterTemp));
 	const oilOf = reader(find(lookup, ALIASES.oilTemp));
+	const tyrePressures = findWheels(lookup, WHEEL_BASES.tyrePressures);
+	const tyrePressureFactor = tyrePressures ? pressureFactor(tyrePressures[0]) : 1;
+	const brakeBiasChannel = find(lookup, ALIASES.brakeBias);
+	const brakeBiasOf = reader(
+		brakeBiasChannel,
+		brakeBiasChannel ? shareFactor(brakeBiasChannel) : 1,
+	);
+	// Energy stores (joules) have no fixed scale here: the fullest reading counts as full.
+	const ersChannel = find(lookup, ALIASES.ersStore);
+	const ersTop = ersChannel ? maxAbs(ersChannel.values) : 0;
+	const ersOf = reader(
+		ersChannel,
+		!ersChannel || ersTop <= 1.5 ? 1 : ersTop <= 100 ? 0.01 : 1 / ersTop,
+	);
+	const damageChannel = find(lookup, ALIASES.damage);
+	const damageOf = reader(damageChannel, damageChannel ? shareFactor(damageChannel) : 1);
+	const boostOf = reader(find(lookup, ALIASES.boost));
+	const oilPressureOf = reader(find(lookup, ALIASES.oilPressure));
 
 	const session: TSessionInfo = {
 		sessionId,
@@ -716,6 +755,7 @@ export const buildImportedSession = (
 			hasAbsActivity: absOf !== null,
 			hasTcActivity: tcOf !== null,
 			hasStabilityActivity: stabilityOf !== null,
+			hasTyrePressures: tyrePressures !== null,
 		},
 	};
 
@@ -795,6 +835,12 @@ export const buildImportedSession = (
 			absActive: absOf ? absOf(i) : null,
 			tcActive: tcOf ? tcOf(i) : null,
 			stabilityActive: stabilityOf ? stabilityOf(i) : null,
+			tyrePressures: wheelTuple(tyrePressures, i, tyrePressureFactor),
+			brakeBias: brakeBiasOf ? clamp01(brakeBiasOf(i)) : null,
+			ersStore: ersOf ? clamp01(ersOf(i)) : null,
+			damage: damageOf ? clamp01(damageOf(i)) : null,
+			boost: boostOf ? boostOf(i) : null,
+			oilPressure: oilPressureOf ? oilPressureOf(i) : null,
 		};
 		messages.push({ type: 'frame', frame });
 		frames += 1;
@@ -826,6 +872,11 @@ export const buildImportedSession = (
 		tyreLoads: tyreLoads !== null,
 		driverAids: absOf !== null || tcOf !== null || stabilityOf !== null,
 		engineTemps: waterOf !== null || oilOf !== null,
+		tyrePressures: tyrePressures !== null,
+		brakeBias: brakeBiasOf !== null,
+		ers: ersOf !== null,
+		damage: damageOf !== null,
+		enginePressures: boostOf !== null || oilPressureOf !== null,
 		racePosition: positionOf !== null,
 	};
 	const channels = (Object.keys(found) as TImportChannel[]).filter(key => found[key]);

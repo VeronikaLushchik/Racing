@@ -194,6 +194,7 @@ export interface TSessionReportInput {
 	evidence: TSetupEvidence | null;
 	setup: TSetupValues | null;
 	tyreWindowC: { min: number; max: number };
+	tyrePressureKpa?: { min: number; max: number };
 	weather: TWeatherView | null;
 	/** Shift point and limiter the source reports (GT7); estimated when missing. */
 	engine?: TEngineLimits | null;
@@ -340,7 +341,7 @@ const percentOf = (share: number): number => Math.round(share * 100);
 
 /** The debrief for one session. Needs at least one completed lap. */
 export const buildSessionReport = (input: TSessionReportInput): TSessionReport | null => {
-	const { records, evidence, setup, tyreWindowC, weather, engine = null } = input;
+	const { records, evidence, setup, tyreWindowC, tyrePressureKpa, weather, engine = null } = input;
 	if (records.length === 0) {
 		return null;
 	}
@@ -488,6 +489,7 @@ export const buildSessionReport = (input: TSessionReportInput): TSessionReport |
 		evidence && evidence.frames > 0
 			? adviseSetup(evidence, setup, {
 					tyreWindowC,
+					tyrePressureKpa,
 					trackTempC: weather?.trackTempC ?? null,
 				})
 			: [];

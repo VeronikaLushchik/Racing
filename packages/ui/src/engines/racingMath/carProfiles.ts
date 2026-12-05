@@ -21,6 +21,8 @@ export interface TCarProfile {
 	fuelEffectSPerL: number;
 	/** Working window of the slicks (or road tyres), °C. */
 	tyreWindowC: TTemperatureWindow;
+	/** Working window of the running (hot) tyre pressure, kPa. */
+	tyrePressureKpa: TTemperatureWindow;
 	/** Typical time lost driving through the pit lane, s. */
 	pitLossS: number;
 	/** Time lost on the out-lap while new tyres come up to temperature, s. */
@@ -36,6 +38,8 @@ export const CAR_PROFILES: Record<TCarProfileId, TCarProfile> = {
 		id: 'gt3',
 		fuelEffectSPerL: FUEL_EFFECT_S_PER_L,
 		tyreWindowC: { min: 80, max: 105 },
+		// About 26.5–28 psi hot, the usual GT3 target.
+		tyrePressureKpa: { min: 183, max: 193 },
 		pitLossS: DEFAULT_PIT_LOSS_S,
 		warmUpLossS: WARM_UP_LOSS_S,
 		wheelbaseM: 2.7,
@@ -46,6 +50,7 @@ export const CAR_PROFILES: Record<TCarProfileId, TCarProfile> = {
 		// About 0.03 s per kg at 0.75 kg/L.
 		fuelEffectSPerL: 0.025,
 		tyreWindowC: { min: 90, max: 115 },
+		tyrePressureKpa: { min: 150, max: 175 },
 		pitLossS: 21,
 		warmUpLossS: 1.5,
 		wheelbaseM: 3.6,
@@ -56,6 +61,7 @@ export const CAR_PROFILES: Record<TCarProfileId, TCarProfile> = {
 		id: 'road',
 		fuelEffectSPerL: 0.04,
 		tyreWindowC: { min: 60, max: 90 },
+		tyrePressureKpa: { min: 220, max: 260 },
 		pitLossS: 25,
 		warmUpLossS: 0.5,
 		wheelbaseM: 2.6,

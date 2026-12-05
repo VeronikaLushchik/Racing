@@ -79,6 +79,7 @@ const PrintReport: FC<PrintReportProps> = props => {
 				evidence,
 				setup: setup?.values ?? null,
 				tyreWindowC: profile.tyreWindowC,
+				tyrePressureKpa: profile.tyrePressureKpa,
 				weather,
 				engine: session
 					? { shiftRpm: session.shiftRpm ?? null, rpmLimit: session.rpmLimit ?? null }

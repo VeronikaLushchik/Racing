@@ -110,6 +110,8 @@ const AID_ON = 0.5;
 export const BOTTOMING_SHARE = 0.05;
 /** Front-to-rear tyre temperature gap that shows one axle doing more work, °C. */
 export const TYRE_BALANCE_C = 8;
+/** Pressure off the window by this much counts as one step of strength, kPa. */
+export const PRESSURE_STEP_KPA = 5;
 
 /** Fixed-size buffer of the latest values: medians stay current after a setup change. */
 class SampleBucket {
@@ -310,6 +312,8 @@ export interface TSetupEvidence {
 	bottoming: { samples: number; front: number; rear: number } | null;
 	/** Mean tyre temperature, front and rear axle, °C. */
 	tyres: { samples: number; front: number; rear: number } | null;
+	/** Mean running tyre pressure, front and rear axle, kPa; null when the source has none. */
+	pressures: { samples: number; front: number; rear: number } | null;
 	/** Bicycle model fit of steering against curvature and lateral G. */
 	steering: TSteerFit | null;
 	/** Yaw response, roll and pitch, and the tyre model when the data has slip angles and loads. */
@@ -344,6 +348,7 @@ export class SetupEvidenceCollector {
 	private readonly frontHeights = new SampleBucket();
 	private readonly rearHeights = new SampleBucket();
 	private tyres = { samples: 0, front: 0, rear: 0 };
+	private pressures = { samples: 0, front: 0, rear: 0 };
 	private gradient: Record<TSpeedBand, TGradientSums> = {
 		slow: emptySums(),
 		medium: emptySums(),
@@ -366,6 +371,7 @@ export class SetupEvidenceCollector {
 		this.braking = { samples: 0, front: 0, rear: 0 };
 		this.traction = { samples: 0, front: 0, rear: 0 };
 		this.tyres = { samples: 0, front: 0, rear: 0 };
+		this.pressures = { samples: 0, front: 0, rear: 0 };
 		this.gradient = { slow: emptySums(), medium: emptySums(), fast: emptySums() };
 		this.dynamics.reset();
 		this.aids = emptyAids();
@@ -447,6 +453,16 @@ export class SetupEvidenceCollector {
 				samples: n + 1,
 				front: (this.tyres.front * n + (fl + fr) / 2) / (n + 1),
 				rear: (this.tyres.rear * n + (rl + rr) / 2) / (n + 1),
+			};
+		}
+
+		if (frame.tyrePressures && frame.speed >= MIN_CORNER_SPEED_KMH) {
+			const [fl, fr, rl, rr] = frame.tyrePressures;
+			const n = this.pressures.samples;
+			this.pressures = {
+				samples: n + 1,
+				front: (this.pressures.front * n + (fl + fr) / 2) / (n + 1),
+				rear: (this.pressures.rear * n + (rl + rr) / 2) / (n + 1),
 			};
 		}
 
@@ -539,6 +555,7 @@ export class SetupEvidenceCollector {
 						}
 					: null,
 			tyres: this.tyres.samples > 0 ? { ...this.tyres } : null,
+			pressures: this.pressures.samples > 0 ? { ...this.pressures } : null,
 			steering: fitSteering(this.gradient),
 			dynamics: this.dynamics.summary(),
 			aids: {
@@ -592,6 +609,8 @@ export const SETUP_FIELDS = [
 	'lsdBraking',
 	'brakeBalance',
 	'tractionControl',
+	'tyrePressureF',
+	'tyrePressureR',
 ] as const;
 
 export type TSetupField = (typeof SETUP_FIELDS)[number];
@@ -630,6 +649,9 @@ export const SETUP_FIELD_SPECS: Record<TSetupField, TFieldSpec> = {
 	lsdBraking: { min: 0, max: 60, step: 1, click: 5, unit: '' },
 	brakeBalance: { min: -5, max: 5, step: 1, click: 1, unit: '' },
 	tractionControl: { min: 0, max: 5, step: 1, click: 1, unit: '' },
+	// Cold (set) pressure; the advice compares the running pressure with the working window.
+	tyrePressureF: { min: 100, max: 300, step: 1, click: 5, unit: 'kPa' },
+	tyrePressureR: { min: 100, max: 300, step: 1, click: 5, unit: 'kPa' },
 };
 
 /* ----------------------------------------------------------------------------------------- */
@@ -664,7 +686,11 @@ export type TSetupAdviceId =
 	| 'rearTyresSaturate'
 	| 'absWorking'
 	| 'tcCutting'
-	| 'stabilityWorking';
+	| 'stabilityWorking'
+	| 'frontPressureHigh'
+	| 'frontPressureLow'
+	| 'rearPressureHigh'
+	| 'rearPressureLow';
 
 export type TAdviceMetric =
 	| 'ratio'
@@ -675,7 +701,8 @@ export type TAdviceMetric =
 	| 'seconds'
 	| 'rollDegPerG'
 	| 'mmPerG'
-	| 'pastPeak';
+	| 'pastPeak'
+	| 'kpa';
 
 export type TConfidence = 'low' | 'medium' | 'high';
 
@@ -701,6 +728,8 @@ export interface TSetupAdvice {
 
 export interface TAdviceContext {
 	tyreWindowC: { min: number; max: number };
+	/** Working window of the running (hot) tyre pressure, kPa. */
+	tyrePressureKpa?: { min: number; max: number };
 	trackTempC: number | null;
 	/** Wheelbase for the understeer gradient, m. */
 	wheelbaseM?: number;
@@ -831,6 +860,11 @@ const RULE_CHANGES: Record<TSetupAdviceId, [TSetupField, 1 | -1][]> = {
 		['arbR', -1],
 		['downforceR', 1],
 	],
+	// Over the window the contact patch shrinks; under it the tyre squirms and overheats.
+	frontPressureHigh: [['tyrePressureF', -1]],
+	frontPressureLow: [['tyrePressureF', 1]],
+	rearPressureHigh: [['tyrePressureR', -1]],
+	rearPressureLow: [['tyrePressureR', 1]],
 };
 
 const roundTo = (value: number, step: number): number => {
@@ -1069,6 +1103,24 @@ export const adviseSetup = (
 				0,
 			);
 		}
+	}
+
+	const { pressures } = evidence;
+	const pressureWindow = context.tyrePressureKpa;
+	if (pressures && pressureWindow && pressures.samples >= MIN_SAMPLES.tyres) {
+		const axles = [
+			{ value: pressures.front, high: 'frontPressureHigh', low: 'frontPressureLow' },
+			{ value: pressures.rear, high: 'rearPressureHigh', low: 'rearPressureLow' },
+		] as const;
+		axles.forEach(axle => {
+			if (axle.value > pressureWindow.max) {
+				const over = (axle.value - pressureWindow.max) / PRESSURE_STEP_KPA;
+				add(axle.high, 'kpa', axle.value, 1 + over, pressures.samples, MIN_SAMPLES.tyres);
+			} else if (axle.value < pressureWindow.min) {
+				const under = (pressureWindow.min - axle.value) / PRESSURE_STEP_KPA;
+				add(axle.low, 'kpa', axle.value, 1 + under, pressures.samples, MIN_SAMPLES.tyres);
+			}
+		});
 	}
 
 	const gradient = understeerGradient(evidence.steering, context.wheelbaseM);
