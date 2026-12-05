@@ -25,7 +25,7 @@ is in [docs/race-telemetry-uk.pdf](docs/race-telemetry-uk.pdf).
 
 | Source | Where the data comes from | What you get |
 | --- | --- | --- |
-| **Gran Turismo 7** | PS5/PS4 in the same LAN. The relay sends a heartbeat to UDP 33739 and decrypts the Salsa20 packets arriving on 33740 (~60 Hz). | Speed, RPM, gear, pedals, steering, position, wheel speeds, suspension travel, yaw rate, tyre temps (one per tyre), water/oil temps, fuel, laps. G-forces and lap distance are derived. |
+| **Gran Turismo 7** | PS5/PS4 in the same LAN. The relay sends a heartbeat to UDP 33739 and decrypts the Salsa20 packets arriving on 33740 (~60 Hz). | Speed, RPM, gear, pedals, steering, position, wheel speeds, suspension travel, yaw rate, traction control (TCS) and stability control (ASM) at work, tyre temps (one per tyre), water/oil temps, fuel, laps. No ABS flag. G-forces and lap distance are derived. |
 | **Formula 1, real races** | [OpenF1](https://openf1.org) historical API (free, no key). One driver's race is downloaded once, cached in `data/f1/cache`, and replayed as if live. | Speed, RPM, gear, throttle, brake on/off, position on track, laps with sectors, tyre compounds, weather, the whole field with gaps. |
 | **Demo race** | Built-in race simulation: a GT3 sprint (10/20/30 laps) on a fictional 3.8 km circuit, nine rivals on their own pit strategies, weather that changes, a chequered flag. Plays at up to ×64, so a 20-lap race takes about half a minute. | Every channel, with the shapes and trends of real driving (see [Demo race](#demo-race)). Works anywhere. |
 | **Upload race data** | Raw files on the **Upload data** page: CSV/TSV logs (raw GT7 60 Hz loggers, MoTeC, SimHub, Second Monitor exports), the telemetry recorder's `session.json` + `frames.bin` (GT7, Assetto Corsa), or a relay recording (`.ndjson.gz`). | Every channel in the file: laps with sectors, pit stops, track map, ghost lap, the full debrief. |
@@ -71,8 +71,14 @@ it. Replays and the demo race play at up to ×64, F1 races up to ×16.
   lateral load transfer split and which axle runs past its grip peak first. Each finding can turn
   into setup advice (lazy turn-in, snap on entry/exit, soft roll or pitch, front or rear tyres
   saturating).
-- **Setup sheet:** GT7-style setup per car and track, stored in the browser; advice then gives exact
-  values (e.g. "ARB rear 5 → 4").
+- **Driver aids (ABS, traction control, stability control):** when the source says the aid is
+  intervening (GT7 TCS/ASM flags, ABS/TC columns in a log, the demo car), the advisor counts how often:
+  ABS in hard braking, TC on the throttle, stability control in corners. Slip the aid is holding at the
+  limit is not reported as a lock-up or wheelspin (wheel speeds cannot tell the two apart); an aid
+  working often gets its own advice instead: ABS → brake balance to the rear, TC → mechanical
+  traction first, then a TC level lower, stability control → settle the rear on power.
+- **Setup sheet:** GT7-style setup per car and track (including the traction control level), stored
+  in the browser; advice then gives exact values (e.g. "ARB rear 5 → 4", "TC 3 → 2").
 
 ![Car page](docs/screenshots/car-page.png)
 
@@ -85,8 +91,8 @@ it. Replays and the demo race play at up to ×64, F1 races up to ×16.
 - **PDF report:** **Export PDF** on the debrief lays the whole analysis out on A4 (cover numbers,
   priorities, lap times with fuel, tyres and wear, driving, best lap against a typical lap, corners,
   track and lines, trail braking, balance and setup advice, vehicle model, setup sheet, conditions,
-  method) and the relay prints it to a PDF with Puppeteer; it downloads by itself. **Print** opens the
-  browser's dialog as a fallback. Example: [docs/session-report-example.pdf](docs/session-report-example.pdf).
+  method). The report is laid out off screen and the relay prints it with Puppeteer; the button just
+  downloads the file. Example: [docs/session-report-example.pdf](docs/session-report-example.pdf).
 - **Lap by lap:** per-lap numbers (top/min/avg speed, gear changes, max and average cornering G,
   fuel used, tyre temps) and a corner × lap matrix of time lost.
 - **Braking and trail braking:** for every braked corner of the best lap: where the brake comes off
@@ -94,8 +100,12 @@ it. Replays and the demo race play at up to ×64, F1 races up to ×16.
   and how the lap that drove that corner fastest did it.
 - **Track map with lines:** the road is estimated from the clean laps (no source sends track limits:
   centre = mean path, width = how far the laps spread plus a margin, at least 12 m) and drawn with its
-  edges; on top the line of the chosen lap, the best lap, or all clean laps. A table lists where the
-  lap's line was furthest from the best lap's (m right or left). Zoom with the wheel, drag to pan.
+  edges; on top the line of the chosen lap, the best lap, or all clean laps. A lap that leaves the
+  others by more than 12 m (the pit lane, a trip into the run-off) does not shape the road. A real road
+  is only a few pixels wide on a whole circuit, so the map draws it wider (about 24 px, less in tight
+  corners) and places every line at the same share of the width: the driver's line is seen against the
+  edges. A table lists where the lap's line was furthest from the best lap's, in true metres. Zoom with
+  the wheel, drag to pan.
 - **Lap against lap:** ghost lap overlay by distance with a delta trace and a corner-by-corner insight
   table, plus a track map coloured by where time is gained or lost.
 - **Timing:** laps, sectors and the field with gaps.
@@ -138,7 +148,8 @@ How raw logs are read:
   units in brackets (`Speed [km/h]`) are understood, and so is gzip. Column names are matched by
   aliases (`t_s`/`time`, `speed_ms`/`speed`, `x`/`z` or `x`/`y`, `last_lap_ms`, `tyre_fl`,
   `wheel_fl`…), units by name or size: pedals as 0–1, % or 0–255 bytes, yaw rate in °/s or rad/s, slip
-  angles in ° or rad, tyre loads in N or kN, suspension in m, cm or mm.
+  angles in ° or rad, tyre loads in N or kN, suspension in m, cm or mm. Aid activity columns
+  (`abs_active`, `tc_active`, `asm_active`…) are read as on/off or a strength.
 - **Laps** come from the lap counter, the lap position, or, without one, from where the car crosses
   the line: a log that starts and ends on the line keeps its first and last laps, and a single closed
   lap logged with the counter at 0 (a teammate's best lap) counts as lap 1.

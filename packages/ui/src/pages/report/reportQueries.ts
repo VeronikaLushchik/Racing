@@ -23,9 +23,5 @@ export const useReportPdf = () => {
 	const mutation = useMutation<Blob, unknown, TReportPdfRequest>(requestReportPdf, {
 		onSuccess: (blob, request) => saveBlob(blob, `${request.title}.pdf`),
 	});
-	return {
-		downloadPdf: mutation.mutate,
-		isPdfLoading: mutation.isLoading,
-		pdfError: mutation.error,
-	};
+	return { downloadPdf: mutation.mutate };
 };

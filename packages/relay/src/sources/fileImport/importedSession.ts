@@ -78,6 +78,10 @@ const ALIASES = {
 	// Loggers that store the ground plane as X/Y name the second axis y (checked last).
 	z: ['posz', 'positionz', 'carcoordz', 'worldz', 'z', 'zm', 'ym', 'posy', 'y'],
 	lap: ['lapindex', 'lap', 'lapnumber', 'currentlap'],
+	// Driver aids at work (not their settings): on/off flags or an intervention strength.
+	absActive: ['absactive', 'absinaction', 'absactivity', 'absintervention'],
+	tcActive: ['tcactive', 'tcinaction', 'tcsactive', 'tcactivity', 'tcintervention'],
+	stabilityActive: ['asmactive', 'escactive', 'scactive', 'stabilityactive'],
 	lapMs: ['lapms', 'laptimems', 'currentlapms', 'laptime', 'currentlaptime'],
 	lastLapMs: ['lastlapms', 'lastlaptimems', 'lastlap'],
 	lapNorm: ['lapnorm', 'carposnorm', 'normalizedcarposition', 'splineposition'],
@@ -657,6 +661,17 @@ export const buildImportedSession = (
 					: Math.max(...suspension.map(wheel => maxAbs(wheel.values))) > 2
 						? 0.001
 						: 1;
+	// Aid channels: 0/1 flags pass as they are, a strength (0–100 or 0–255) is scaled to 0–1.
+	const aidOf = (aliases: string[]): ((i: number) => number) | null => {
+		const channel = find(lookup, aliases);
+		if (!channel) return null;
+		const top = maxAbs(channel.values);
+		const factor = top > 1 ? 1 / top : 1;
+		return i => Math.min(1, Math.max(0, channel.values[i] * factor));
+	};
+	const absOf = aidOf(ALIASES.absActive);
+	const tcOf = aidOf(ALIASES.tcActive);
+	const stabilityOf = aidOf(ALIASES.stabilityActive);
 	const tyreLoads = findWheels(lookup, WHEEL_BASES.tyreLoads);
 	const loadFactor =
 		tyreLoads && Math.max(...tyreLoads.map(wheel => maxAbs(wheel.values))) < 100 ? 1000 : 1;
@@ -698,6 +713,9 @@ export const buildImportedSession = (
 			hasYawRate: yawOf !== null,
 			hasSlipAngles: slipAngles !== null,
 			hasTyreLoads: tyreLoads !== null,
+			hasAbsActivity: absOf !== null,
+			hasTcActivity: tcOf !== null,
+			hasStabilityActivity: stabilityOf !== null,
 		},
 	};
 
@@ -774,6 +792,9 @@ export const buildImportedSession = (
 			yawRate: yawOf ? -yawOf(i) * RAD_TO_DEG : null,
 			slipAngles: wheelTuple(slipAngles, i, slipFactor),
 			tyreLoads: wheelTuple(tyreLoads, i, loadFactor),
+			absActive: absOf ? absOf(i) : null,
+			tcActive: tcOf ? tcOf(i) : null,
+			stabilityActive: stabilityOf ? stabilityOf(i) : null,
 		};
 		messages.push({ type: 'frame', frame });
 		frames += 1;
@@ -803,6 +824,7 @@ export const buildImportedSession = (
 		suspension: suspension !== null,
 		slipAngles: slipAngles !== null,
 		tyreLoads: tyreLoads !== null,
+		driverAids: absOf !== null || tcOf !== null || stabilityOf !== null,
 		engineTemps: waterOf !== null || oilOf !== null,
 		racePosition: positionOf !== null,
 	};

@@ -4,6 +4,7 @@ import Panel from '~@ui/Panel/Panel';
 import TyreCurveChart from './TyreCurveChart';
 
 import useTranslation from '~@engines/translations/useTranslation';
+import { TAidEvidence } from '~@engines/racingMath/setupAdvisorModel';
 import {
 	LAZY_TAU_S,
 	TDynamicsEvidence,
@@ -14,6 +15,7 @@ import classes from './vehicleModel.module.scss';
 
 interface VehicleModelPanelProps {
 	dynamics: TDynamicsEvidence;
+	aids: TAidEvidence;
 	hasYawRate: boolean;
 }
 
@@ -27,15 +29,29 @@ const signed = (value: number): string =>
  * tyre model when the data has slip angles and tyre loads.
  */
 const VehicleModelPanel: FC<VehicleModelPanelProps> = props => {
-	const { dynamics, hasYawRate } = props;
+	const { dynamics, aids, hasYawRate } = props;
 
 	const t = useTranslation();
 
 	const { level, yaw, sideslip, roll, pitch, weight, lltdFront, slipGradientDegPerG, tyres } =
 		dynamics;
 	const hasYawResult = YAW_BANDS.some(band => yaw[band] !== null);
+	const aidRows = (
+		[
+			['abs', aids.absShare, aids.brakingSamples],
+			['tc', aids.tcShare, aids.tractionSamples],
+			['stability', aids.stabilityShare, aids.cornerSamples],
+		] as const
+	).filter(([, share, samples]) => share !== null && samples > 0);
 	const hasAnything =
-		hasYawResult || sideslip || roll || pitch || weight || tyres?.front || tyres?.rear;
+		hasYawResult ||
+		sideslip ||
+		roll ||
+		pitch ||
+		weight ||
+		tyres?.front ||
+		tyres?.rear ||
+		aidRows.length > 0;
 
 	return (
 		<Panel
@@ -168,6 +184,24 @@ const VehicleModelPanel: FC<VehicleModelPanelProps> = props => {
 								) : null;
 							})}
 						</ul>
+					</>
+				)}
+
+				{aidRows.length > 0 && (
+					<>
+						<p className={classes.subtitle}>{t('setup.model.aidsTitle')}</p>
+						{aidRows.map(([aid, share]) => (
+							<p
+								key={aid}
+								className={classes.text}
+							>
+								{t(
+									`setup.model.${aid}` as TTranslationKey,
+									percent(share as number),
+								)}
+							</p>
+						))}
+						<p className={classes.muted}>{t('setup.model.aidsNote')}</p>
 					</>
 				)}
 

@@ -35,6 +35,9 @@ export interface TGt7Packet {
 	isOnTrack: boolean;
 	isPaused: boolean;
 	isLoading: boolean;
+	/** Traction control and stability management intervening now. */
+	isTcsActive: boolean;
+	isAsmActive: boolean;
 	carCode: number;
 	/** Metres above the road. */
 	bodyHeight: number;
@@ -141,6 +144,8 @@ export const parseGt7 = (plain: Uint8Array): TGt7Packet => {
 		isOnTrack: (flags & GT7_FLAGS.carOnTrack) !== 0,
 		isPaused: (flags & GT7_FLAGS.paused) !== 0,
 		isLoading: (flags & GT7_FLAGS.loadingOrProcessing) !== 0,
+		isTcsActive: (flags & GT7_FLAGS.tcsActive) !== 0,
+		isAsmActive: (flags & GT7_FLAGS.asmActive) !== 0,
 		carCode: v.getInt32(O.carCode, true),
 		bodyHeight: f32(O.bodyHeight),
 		turboBoost: f32(O.turboBoost),

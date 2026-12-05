@@ -1,43 +1,17 @@
 @import 'src/ui/common/colors';
 @import 'src/ui/common/fonts';
 
-// On screen: a sheet of paper over the app. In print: only the sheet.
+// Laid out off screen at paper width while the PDF is made; the user never sees it.
 .print_root {
 	position: fixed;
-	inset: 0;
-	z-index: 1000;
-
-	overflow: auto;
-
-	background: #e9edf1;
-	color: $text_primary;
-
-	@media print {
-		position: static;
-		overflow: visible;
-
-		background: #ffffff;
-	}
-}
-
-.toolbar {
-	position: sticky;
 	top: 0;
-	z-index: 1;
+	left: -10000px;
 
-	display: flex;
-	justify-content: center;
-	align-items: center;
-	gap: 12px;
+	width: 900px;
 
-	padding: 10px 16px;
+	pointer-events: none;
 
-	background: $surface_primary;
-	border-bottom: 1px solid $stroke_primary;
-
-	@media print {
-		display: none;
-	}
+	color: $text_primary;
 }
 
 .paper {

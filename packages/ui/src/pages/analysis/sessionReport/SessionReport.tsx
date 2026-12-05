@@ -33,7 +33,8 @@ const SessionReport: FC = () => {
 	const setup = useActiveSetup();
 	const profile = useCarProfile();
 	const weather = useWeather();
-	const [isPrinting, setIsPrinting] = useState(false);
+	const [isExporting, setIsExporting] = useState(false);
+	const [exportFailed, setExportFailed] = useState(false);
 
 	const report = useMemo(
 		() =>
@@ -116,14 +117,26 @@ const SessionReport: FC = () => {
 					{sessionEndedAt !== null ? t('report.statusEnded') : t('report.statusLive')}
 					{session?.title ? ` · ${session.title}` : ''}
 				</p>
+				{exportFailed && <p className={classes.export_error}>{t('print.pdfError')}</p>}
 				<Button
 					variant="secondary"
-					onClick={() => setIsPrinting(true)}
+					disabled={isExporting || lapRecords.length === 0}
+					onClick={() => {
+						setExportFailed(false);
+						setIsExporting(true);
+					}}
 				>
-					{t('print.button')}
+					{isExporting ? t('print.pdfLoading') : t('print.button')}
 				</Button>
 			</div>
-			{isPrinting && <PrintReport onClose={() => setIsPrinting(false)} />}
+			{isExporting && (
+				<PrintReport
+					onDone={error => {
+						setIsExporting(false);
+						setExportFailed(error !== null);
+					}}
+				/>
+			)}
 
 			<div className={classes.stats}>
 				{stats.map(stat => (
