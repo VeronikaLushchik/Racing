@@ -15,6 +15,7 @@ import { useWeather } from 'src/modules/weather/manualWeather';
 import { buildSessionReport } from '~@engines/racingMath/sessionReportModel';
 import { improvementText, improvementTitle } from './sessionReportFunctions';
 import { formatDelta, formatLapTime } from 'src/services/functions';
+import { ServerStatusError } from 'src/services/serverStatusError';
 
 import { INSIGHT_KEYS } from '../ghostLap/ghostLapConstants';
 import { FINDING_KEYS, PEDAL_ROWS } from './sessionReportConstants';
@@ -26,6 +27,15 @@ const seconds = (value: number, digits = 2): string => `${value.toFixed(digits)}
 const sectorTime = (ms: number): string =>
 	ms >= 60000 ? formatLapTime(ms) : (ms / 1000).toFixed(3);
 
+/** The relay's reason for a failed export, or a note that it could not be reached. */
+const exportErrorText = (error: unknown): string | null => {
+	if (error === null) return null;
+	if (error instanceof ServerStatusError) return error.message;
+	// fetch rejects with a TypeError when nothing answers on the relay's port.
+	if (error instanceof TypeError) return 'relay not reachable';
+	return error instanceof Error ? error.message : '';
+};
+
 const SessionReport: FC = () => {
 	const t = useTranslation();
 	const { lapRecords, sessionEndedAt, session } = useTelemetryMeta();
@@ -34,7 +44,8 @@ const SessionReport: FC = () => {
 	const profile = useCarProfile();
 	const weather = useWeather();
 	const [isExporting, setIsExporting] = useState(false);
-	const [exportFailed, setExportFailed] = useState(false);
+	/** Why the last export failed (empty when the relay gave no reason); null when it did not. */
+	const [exportError, setExportError] = useState<string | null>(null);
 
 	const report = useMemo(
 		() =>
@@ -121,12 +132,21 @@ const SessionReport: FC = () => {
 					{sessionEndedAt !== null ? t('report.statusEnded') : t('report.statusLive')}
 					{session?.title ? ` · ${session.title}` : ''}
 				</p>
-				{exportFailed && <p className={classes.export_error}>{t('print.pdfError')}</p>}
+				{exportError !== null && (
+					<p className={classes.export_error}>
+						{t('print.pdfError')}
+						{exportError && (
+							<span className={classes.export_reason}>
+								{t('print.pdfReason', exportError)}
+							</span>
+						)}
+					</p>
+				)}
 				<Button
 					variant="secondary"
 					disabled={isExporting || lapRecords.length === 0}
 					onClick={() => {
-						setExportFailed(false);
+						setExportError(null);
 						setIsExporting(true);
 					}}
 				>
@@ -137,7 +157,7 @@ const SessionReport: FC = () => {
 				<PrintReport
 					onDone={error => {
 						setIsExporting(false);
-						setExportFailed(error !== null);
+						setExportError(exportErrorText(error));
 					}}
 				/>
 			)}

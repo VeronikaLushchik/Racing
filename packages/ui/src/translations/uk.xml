@@ -705,7 +705,8 @@
 	<entry key="upload.channelUse.racePosition">Позиція в таблиці хронометражу.</entry>
 	<entry key="print.button">Експорт у PDF</entry>
 	<entry key="print.pdfLoading">Готую PDF…</entry>
-	<entry key="print.pdfError">Релей не зміг зробити PDF. Він запущений? Якщо бракує Chrome, виконай «npx puppeteer browsers install chrome» у packages/relay. Друк працює й так.</entry>
+	<entry key="print.pdfError">Релей не зміг зробити PDF. Перезапусти його після оновлення (npm run relay). Якщо бракує Chrome, встанови Google Chrome або виконай «npx puppeteer browsers install chrome» у packages/relay.</entry>
+	<entry key="print.pdfReason">Причина: {0}</entry>
 	<entry key="print.kicker">Телеметрія · розбір заїзду</entry>
 	<entry key="print.title">Аналіз заїзду</entry>
 	<entry key="print.unknownTrack">Невідома траса</entry>

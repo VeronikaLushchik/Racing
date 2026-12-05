@@ -238,6 +238,7 @@ type TTranslationKey =
 	| 'print.method'
 	| 'print.pdfError'
 	| 'print.pdfLoading'
+	| 'print.pdfReason'
 	| 'print.refuel'
 	| 'print.section.conditions'
 	| 'print.section.corners'

@@ -705,7 +705,8 @@
 	<entry key="upload.channelUse.racePosition">Position in the timing table.</entry>
 	<entry key="print.button">Export PDF</entry>
 	<entry key="print.pdfLoading">Rendering the PDF…</entry>
-	<entry key="print.pdfError">The relay could not render the PDF. Is it running? If Chrome is missing, run “npx puppeteer browsers install chrome” in packages/relay. Print still works.</entry>
+	<entry key="print.pdfError">The relay could not render the PDF. Restart it after pulling (npm run relay). If Chrome is missing, install Google Chrome or run “npx puppeteer browsers install chrome” in packages/relay.</entry>
+	<entry key="print.pdfReason">Reason: {0}</entry>
 	<entry key="print.kicker">Race telemetry · session debrief</entry>
 	<entry key="print.title">Session analysis</entry>
 	<entry key="print.unknownTrack">Unknown track</entry>
