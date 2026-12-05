@@ -77,7 +77,14 @@ const makeLap = (lap, options = {}) => {
 };
 
 const report = (records, extra = {}) =>
-	buildSessionReport({ records, evidence: null, setup: null, tyreWindowC, weather: null, ...extra });
+	buildSessionReport({
+		records,
+		evidence: null,
+		setup: null,
+		tyreWindowC,
+		weather: null,
+		...extra,
+	});
 
 test('no laps, no report', () => {
 	assert.equal(report([]), null);

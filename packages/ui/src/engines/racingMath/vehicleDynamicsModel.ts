@@ -560,12 +560,16 @@ export class DynamicsCollector {
 				: null;
 
 		// Height = h₀ + a·v² + p·gLong: a·v² at 200 km/h is the drop from downforce.
+		// Without braking and acceleration in the samples, height against v² alone.
 		const platformFit = fitLinear(this.platformRows, 2, [0, 1]);
+		const speedOnly = platformFit ? null : fitLine(this.platformRows, 0, 2);
+		const aeroSlope = platformFit ? platformFit.coef[1] : (speedOnly?.b ?? null);
+		const platformSamples = platformFit?.n ?? speedOnly?.n ?? 0;
 		const platform =
-			platformFit && platformFit.n >= MIN_DYNAMICS_SAMPLES.pitch
+			aeroSlope !== null && platformSamples >= MIN_DYNAMICS_SAMPLES.pitch
 				? {
-						samples: platformFit.n,
-						dropAt200Mm: Math.max(0, -platformFit.coef[1] * (200 / 3.6) ** 2 * 1000),
+						samples: platformSamples,
+						dropAt200Mm: Math.max(0, -aeroSlope * (200 / 3.6) ** 2 * 1000),
 					}
 				: null;
 

@@ -2,9 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 
 const base = '../.test-dist/ui/src';
-const { measureTrail, buildTrailBraking } = require(
-	`${base}/engines/racingMath/trailBrakingModel`,
-);
+const { measureTrail, buildTrailBraking } = require(`${base}/engines/racingMath/trailBrakingModel`);
 
 const STEP = 2;
 const APEX_M = 600;
@@ -44,7 +42,9 @@ const apexIndex = APEX_M / STEP;
 const segment = [0, 1200 / STEP + 1];
 
 test('trail braking: brake easing off towards the apex while turning is good', () => {
-	const lap = makeLap(1, d => (d >= 440 && d < 590 ? (d < 520 ? 0.9 : 0.9 * ((590 - d) / 70)) : 0));
+	const lap = makeLap(1, d =>
+		d >= 440 && d < 590 ? (d < 520 ? 0.9 : 0.9 * ((590 - d) / 70)) : 0,
+	);
 	const metrics = measureTrail(lap, apexIndex, segment);
 	assert.equal(metrics.verdict, 'good');
 	assert.ok(metrics.trailShare > 0.3, `share ${metrics.trailShare}`);
@@ -61,7 +61,14 @@ test('trail braking: a step off the pedal and braking past the apex are flagged'
 	assert.equal(measureTrail(abrupt, apexIndex, segment).verdict, 'abruptRelease');
 	const over = makeLap(2, d => (d >= 440 && d < 630 ? 0.9 * Math.min(1, (630 - d) / 60) : 0));
 	assert.equal(measureTrail(over, apexIndex, segment).verdict, 'overTrail');
-	assert.equal(measureTrail(makeLap(3, () => 0), apexIndex, segment), null);
+	assert.equal(
+		measureTrail(
+			makeLap(3, () => 0),
+			apexIndex,
+			segment,
+		),
+		null,
+	);
 });
 
 test('trail braking report lists corners by verdict and the fastest version', () => {

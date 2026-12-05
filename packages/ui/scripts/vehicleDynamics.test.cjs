@@ -132,3 +132,43 @@ test('tyre loads give weight, aero balance and LLTD', () => {
 	assert.ok(Math.abs(summary.weight.aeroFrontShare - 0.4) < 0.01);
 	assert.ok(Math.abs(summary.lltdFront - 0.6) < 0.01);
 });
+
+test('measured body slip against the turn on exit counts as the rear stepping out', () => {
+	const collector = new DynamicsCollector();
+	for (let i = 0; i < 400; i += 1) {
+		// Turning right (gLat > 0); on exit the travel points left of the nose: β < 0.
+		collector.push(
+			baseFrame(i * 16, { gLat: 1, bodySlip: i % 2 ? -5 : 1, throttle: 1 }),
+			'exit',
+		);
+	}
+	const { sideslip } = collector.summary();
+	assert.equal(sideslip.isMeasured, true);
+	assert.ok(Math.abs(sideslip.exit - 0.5) < 0.01);
+	assert.equal(sideslip.entry, 0);
+	assert.ok(Math.abs(sideslip.meanBetaDeg - 3) < 0.01);
+});
+
+test('body roll from attitude takes the road bank out, the platform drop comes from speed', () => {
+	const collector = new DynamicsCollector();
+	for (let i = 0; i < 600; i += 1) {
+		const gLat = ((i % 40) - 20) / 20;
+		const bank = (i % 7) - 3;
+		const speed = 80 + (i % 50) * 3;
+		const v = speed / 3.6;
+		collector.push(
+			baseFrame(i * 16, {
+				speed,
+				gLat: i % 3 === 0 ? gLat : 0.1,
+				roll: -1.5 * (i % 3 === 0 ? gLat : 0.1) + bank,
+				roadBank: bank,
+				// 30 mm lower at 200 km/h.
+				rideHeight: 0.08 - 0.03 * (v / (200 / 3.6)) ** 2,
+			}),
+			'mid',
+		);
+	}
+	const { attitude, platform } = collector.summary();
+	assert.ok(Math.abs(attitude.rollDegPerG - 1.5) < 0.01, `roll ${attitude.rollDegPerG}`);
+	assert.ok(Math.abs(platform.dropAt200Mm - 30) < 0.5, `drop ${platform.dropAt200Mm}`);
+});
