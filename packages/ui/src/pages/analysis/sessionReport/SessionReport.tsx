@@ -1,6 +1,8 @@
-import React, { FC, useMemo } from 'react';
+import React, { FC, useMemo, useState } from 'react';
 
+import Button from '~@ui/Button/Button';
 import Panel from '~@ui/Panel/Panel';
+import PrintReport from 'src/pages/report/PrintReport';
 import LapTimesChart from './LapTimesChart';
 import SetupAdviceList, { changeText } from 'src/pages/setup/common/SetupAdviceList';
 
@@ -10,7 +12,8 @@ import useSetupEvidence from 'src/modules/carSetup/useSetupEvidence';
 import { useActiveSetup } from 'src/modules/carSetup/setupSheets';
 import { useCarProfile } from 'src/modules/carProfile/carProfile';
 import { useWeather } from 'src/modules/weather/manualWeather';
-import { buildSessionReport, TImprovement } from '~@engines/racingMath/sessionReportModel';
+import { buildSessionReport } from '~@engines/racingMath/sessionReportModel';
+import { improvementText, improvementTitle } from './sessionReportFunctions';
 import { formatDelta, formatLapTime } from 'src/services/functions';
 
 import { INSIGHT_KEYS } from '../ghostLap/ghostLapConstants';
@@ -18,50 +21,10 @@ import { FINDING_KEYS, PEDAL_ROWS } from './sessionReportConstants';
 
 import classes from './sessionReport.module.scss';
 
-type TTranslate = ReturnType<typeof useTranslation>;
-
 const percent = (value: number): string => `${Math.round(value * 100)}%`;
 const seconds = (value: number, digits = 2): string => `${value.toFixed(digits)} s`;
 const sectorTime = (ms: number): string =>
 	ms >= 60000 ? formatLapTime(ms) : (ms / 1000).toFixed(3);
-
-const improvementTitle = (t: TTranslate, item: TImprovement): string => {
-	switch (item.kind) {
-		case 'corner':
-			return t('report.improve.cornerTitle', item.corner, item.gainS.toFixed(2));
-		case 'sector':
-			return t('report.improve.sectorTitle', item.sector, item.gainS.toFixed(2));
-		case 'consistency':
-			return t('report.improve.consistencyTitle', item.gainS.toFixed(2));
-		case 'setup':
-		default:
-			return t('report.improve.setupTitle');
-	}
-};
-
-const improvementText = (t: TTranslate, item: TImprovement): string => {
-	switch (item.kind) {
-		case 'corner':
-			return item.insight
-				? t(
-						'report.improve.corner',
-						item.corner,
-						item.fromLap,
-						t(INSIGHT_KEYS[item.insight.kind], ...item.insight.args),
-					)
-				: t('report.improve.cornerPlain', item.corner, item.fromLap);
-		case 'sector':
-			return t('report.improve.sector', item.sector, item.fromLap);
-		case 'consistency':
-			return t('report.improve.consistency', item.gainS.toFixed(2));
-		case 'setup':
-		default:
-			return `${t(`setup.advice.${item.advice.id}.title` as TTranslationKey)} → ${changeText(
-				t,
-				item.advice.changes[0],
-			)}`;
-	}
-};
 
 const SessionReport: FC = () => {
 	const t = useTranslation();
@@ -70,6 +33,7 @@ const SessionReport: FC = () => {
 	const setup = useActiveSetup();
 	const profile = useCarProfile();
 	const weather = useWeather();
+	const [isPrinting, setIsPrinting] = useState(false);
 
 	const report = useMemo(
 		() =>
@@ -144,13 +108,22 @@ const SessionReport: FC = () => {
 
 	return (
 		<div className={classes.report}>
-			<p
-				className={classes.status}
-				data-is-ended={sessionEndedAt !== null}
-			>
-				{sessionEndedAt !== null ? t('report.statusEnded') : t('report.statusLive')}
-				{session?.title ? ` · ${session.title}` : ''}
-			</p>
+			<div className={classes.status_row}>
+				<p
+					className={classes.status}
+					data-is-ended={sessionEndedAt !== null}
+				>
+					{sessionEndedAt !== null ? t('report.statusEnded') : t('report.statusLive')}
+					{session?.title ? ` · ${session.title}` : ''}
+				</p>
+				<Button
+					variant="secondary"
+					onClick={() => setIsPrinting(true)}
+				>
+					{t('print.button')}
+				</Button>
+			</div>
+			{isPrinting && <PrintReport onClose={() => setIsPrinting(false)} />}
 
 			<div className={classes.stats}>
 				{stats.map(stat => (

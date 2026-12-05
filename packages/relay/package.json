@@ -13,6 +13,7 @@
 	},
 	"dependencies": {
 		"@racing/shared": "0.1.0",
+		"puppeteer": "24.43.1",
 		"ws": "^8.18.0"
 	},
 	"devDependencies": {

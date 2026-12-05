@@ -144,7 +144,7 @@ export const buildTrackMapOption = (
 				[...road.leftZ, ...road.rightZ],
 				plotWidth,
 				plotHeight,
-				0.03,
+				0.07,
 			)
 		: squareBounds(x, z, plotWidth, plotHeight);
 	const pixelsPerMetre = plotWidth / Math.max(1e-6, bounds.xMax - bounds.xMin);

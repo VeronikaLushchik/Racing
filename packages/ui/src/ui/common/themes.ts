@@ -44,3 +44,34 @@ export const darkTheme: TColorScheme = {
 	'--temperature-optimal': '#2fbf71',
 	'--temperature-hot': '#ef4b4b',
 };
+
+/** Light scheme for the printed report: dark ink on white paper. */
+export const printTheme: TColorScheme = {
+	...darkTheme,
+	'--surface-primary': '#ffffff',
+	'--surface-secondary': '#f4f6f8',
+	'--surface-raised': '#ffffff',
+
+	'--stroke-primary': '#d5dbe1',
+	'--stroke-active': '#1f6feb',
+
+	'--text-primary': '#14181d',
+	'--text-secondary': '#55606c',
+	'--text-disabled': '#8a949e',
+	'--text-active': '#1f6feb',
+
+	'--system-dangerous': '#d12f2f',
+	'--system-warning': '#b58900',
+	'--system-success': '#1e8e50',
+
+	'--chart-grid': '#e3e7eb',
+	'--chart-speed': '#1f6feb',
+	'--chart-throttle': '#1e8e50',
+	'--chart-brake': '#d12f2f',
+	'--chart-gear': '#7d4fd1',
+	'--chart-rpm': '#d9822b',
+	'--chart-ghost': '#8a949e',
+	'--chart-delta': '#d9822b',
+
+	'--sector-purple': '#7d3cd8',
+};

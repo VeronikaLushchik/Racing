@@ -394,7 +394,8 @@ export class MockSource implements TTelemetrySource {
 		if (throttle > 0.7 && latG > 0.6) yawKick = Math.sign(gLat) * 1.2 * (1 + 2.5 * rearWear);
 		s.yawKick = approach(s.yawKick, yawKick, 8, dt);
 		// The car also answers the driver's small corrections, with the same lag.
-		const noiseYaw = ((s.speed * s.steerNoise * MAX_WHEEL_ANGLE) / WHEELBASE_M) * (180 / Math.PI);
+		const noiseYaw =
+			((s.speed * s.steerNoise * MAX_WHEEL_ANGLE) / WHEELBASE_M) * (180 / Math.PI);
 		s.noiseYaw = approach(s.noiseYaw, s.speed > 5 ? noiseYaw : 0, 1 / YAW_LAG_S, dt);
 		const yawRate =
 			s.speed > 1

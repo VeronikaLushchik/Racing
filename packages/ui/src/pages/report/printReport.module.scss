@@ -1,0 +1,242 @@
+@import 'src/ui/common/colors';
+@import 'src/ui/common/fonts';
+
+// On screen: a sheet of paper over the app. In print: only the sheet.
+.print_root {
+	position: fixed;
+	inset: 0;
+	z-index: 1000;
+
+	overflow: auto;
+
+	background: #e9edf1;
+	color: $text_primary;
+
+	@media print {
+		position: static;
+		overflow: visible;
+
+		background: #ffffff;
+	}
+}
+
+.toolbar {
+	position: sticky;
+	top: 0;
+	z-index: 1;
+
+	display: flex;
+	justify-content: center;
+	align-items: center;
+	gap: 12px;
+
+	padding: 10px 16px;
+
+	background: $surface_primary;
+	border-bottom: 1px solid $stroke_primary;
+
+	@media print {
+		display: none;
+	}
+}
+
+.paper {
+	box-sizing: border-box;
+	width: 794px;
+	margin: 24px auto;
+	padding: 48px 52px;
+
+	background: #ffffff;
+	box-shadow: 0 2px 12px rgba(0, 0, 0, 0.15);
+
+	@media print {
+		width: auto;
+		margin: 0;
+		padding: 0;
+
+		box-shadow: none;
+	}
+
+	h2 {
+		margin: 0 0 4px;
+
+		color: $text_primary;
+		font-size: 17px;
+		font-weight: 600;
+	}
+
+	h3 {
+		margin: 16px 0 4px;
+
+		color: $text_primary;
+		font-size: 14px;
+		font-weight: 600;
+	}
+}
+
+.cover {
+	padding-bottom: 16px;
+	margin-bottom: 20px;
+
+	border-bottom: 2px solid $text_primary;
+}
+
+.kicker {
+	margin: 0;
+
+	color: $text_active;
+	font-size: 11px;
+	font-weight: 600;
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+}
+
+.title {
+	margin: 4px 0;
+
+	font-size: 28px;
+	font-weight: 700;
+}
+
+.subtitle {
+	margin: 0 0 4px;
+
+	font-size: 15px;
+}
+
+.stats {
+	display: grid;
+	grid-template-columns: repeat(6, minmax(0, 1fr));
+	gap: 8px;
+
+	margin: 16px 0 0;
+
+	dt {
+		color: $text_secondary;
+		font-size: 10px;
+		text-transform: uppercase;
+	}
+
+	dd {
+		margin: 2px 0 0;
+
+		font-family: $monoFontFamily;
+		font-size: 15px;
+		font-weight: 600;
+	}
+}
+
+.stat {
+	padding: 8px 10px;
+
+	border: 1px solid $stroke_primary;
+	border-radius: 6px;
+}
+
+.section {
+	margin: 0 0 22px;
+
+	break-inside: avoid-page;
+
+	&[data-is-new-page='true'] {
+		break-before: page;
+	}
+}
+
+.text,
+.list li {
+	margin: 4px 0;
+
+	font-size: 12px;
+	line-height: 1.45;
+}
+
+.muted {
+	margin: 2px 0 8px;
+
+	color: $text_secondary;
+	font-size: 11px;
+	line-height: 1.4;
+}
+
+.small {
+	margin: 0;
+
+	color: $text_secondary;
+	font-size: 10.5px;
+	line-height: 1.5;
+}
+
+.list {
+	margin: 6px 0 0;
+	padding-inline-start: 18px;
+}
+
+.priorities {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+
+	margin: 8px 0 0;
+	padding-inline-start: 20px;
+
+	li {
+		font-size: 12px;
+		line-height: 1.45;
+	}
+
+	strong {
+		display: block;
+	}
+}
+
+.table {
+	width: 100%;
+	margin-top: 8px;
+
+	border-collapse: collapse;
+	font-size: 10.5px;
+
+	th {
+		padding: 4px 6px;
+
+		color: $text_secondary;
+		font-weight: 600;
+		text-align: start;
+
+		border-bottom: 1px solid $text_secondary;
+	}
+
+	td {
+		padding: 3px 6px;
+
+		font-family: $monoFontFamily;
+
+		border-bottom: 1px solid $stroke_primary;
+	}
+
+	tr {
+		break-inside: avoid;
+	}
+
+	tr[data-is-best='true'] td {
+		color: $sector_purple;
+		font-weight: 600;
+	}
+
+	tr[data-is-clean='false'] td {
+		color: $text_secondary;
+	}
+}
+
+.chart {
+	width: 100%;
+}
+
+.chart_box {
+	height: 220px;
+
+	> div {
+		height: 100%;
+	}
+}
