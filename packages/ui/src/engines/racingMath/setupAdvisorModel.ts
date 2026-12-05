@@ -110,6 +110,9 @@ const AID_ON = 0.5;
 export const BOTTOMING_SHARE = 0.05;
 /** Front-to-rear tyre temperature gap that shows one axle doing more work, °C. */
 export const TYRE_BALANCE_C = 8;
+/** Road bank and grade beyond which balance samples are skipped, °. */
+export const MAX_BANK_DEG = 3;
+export const MAX_GRADE_DEG = 4;
 /** Pressure off the window by this much counts as one step of strength, kPa. */
 export const PRESSURE_STEP_KPA = 5;
 
@@ -388,8 +391,15 @@ export class SetupEvidenceCollector {
 		const speedMs = frame.speed / 3.6;
 		const absG = Math.abs(frame.gLat);
 
+		// On a banked or steep road part of gravity shows as G: those samples would skew the
+		// steering-against-G fits, so they are left out of balance and the gradient.
+		const isLevelRoad =
+			Math.abs(frame.roadBank ?? 0) <= MAX_BANK_DEG &&
+			Math.abs(frame.roadGrade ?? 0) <= MAX_GRADE_DEG;
 		if (frame.steer !== null && speedMs > 1) {
 			this.hasSteering = true;
+		}
+		if (frame.steer !== null && speedMs > 1 && isLevelRoad) {
 			const curvature = (frame.gLat * G) / (speedMs * speedMs);
 			const ratio = curvature !== 0 ? frame.steer / curvature : 0;
 			const isSteering = Math.abs(frame.steer) >= MIN_STEER;
@@ -1173,7 +1183,17 @@ export const adviseSetup = (
 			}
 		});
 	}
-	const { roll, pitch } = dynamics;
+	const { pitch } = dynamics;
+	// Without suspension travel, the body roll angle (road bank taken out) stands in for it.
+	const roll =
+		dynamics.roll ??
+		(dynamics.attitude
+			? {
+					samples: dynamics.attitude.samples,
+					frontDegPerG: dynamics.attitude.rollDegPerG,
+					rearDegPerG: dynamics.attitude.rollDegPerG,
+				}
+			: null);
 	if (roll) {
 		const worst = Math.max(roll.frontDegPerG, roll.rearDegPerG);
 		if (worst >= SOFT_ROLL_DEG) {

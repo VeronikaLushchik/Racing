@@ -341,7 +341,15 @@ const percentOf = (share: number): number => Math.round(share * 100);
 
 /** The debrief for one session. Needs at least one completed lap. */
 export const buildSessionReport = (input: TSessionReportInput): TSessionReport | null => {
-	const { records, evidence, setup, tyreWindowC, tyrePressureKpa, weather, engine = null } = input;
+	const {
+		records,
+		evidence,
+		setup,
+		tyreWindowC,
+		tyrePressureKpa,
+		weather,
+		engine = null,
+	} = input;
 	if (records.length === 0) {
 		return null;
 	}

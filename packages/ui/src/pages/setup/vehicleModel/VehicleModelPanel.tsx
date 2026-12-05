@@ -33,8 +33,19 @@ const VehicleModelPanel: FC<VehicleModelPanelProps> = props => {
 
 	const t = useTranslation();
 
-	const { level, yaw, sideslip, roll, pitch, weight, lltdFront, slipGradientDegPerG, tyres } =
-		dynamics;
+	const {
+		level,
+		yaw,
+		sideslip,
+		roll,
+		pitch,
+		attitude,
+		platform,
+		weight,
+		lltdFront,
+		slipGradientDegPerG,
+		tyres,
+	} = dynamics;
 	const hasYawResult = YAW_BANDS.some(band => yaw[band] !== null);
 	const aidRows = (
 		[
@@ -46,6 +57,8 @@ const VehicleModelPanel: FC<VehicleModelPanelProps> = props => {
 	const hasAnything =
 		hasYawResult ||
 		sideslip ||
+		attitude ||
+		platform ||
 		roll ||
 		pitch ||
 		weight ||
@@ -91,18 +104,44 @@ const VehicleModelPanel: FC<VehicleModelPanelProps> = props => {
 							})}
 						</div>
 						<p className={classes.muted}>
-							{sideslip
-								? t(
-										'setup.model.sideslip',
-										percent(sideslip.entry),
-										percent(sideslip.exit),
-									)
-								: t('setup.model.sideslipDerived')}
+							{sideslip?.isMeasured
+								? null
+								: sideslip
+									? t(
+											'setup.model.sideslip',
+											percent(sideslip.entry),
+											percent(sideslip.exit),
+										)
+									: t('setup.model.sideslipDerived')}
 						</p>
 					</>
 				)}
-				{!hasYawRate && !hasYawResult && (
+				{!hasYawRate && !hasYawResult && !sideslip?.isMeasured && (
 					<p className={classes.muted}>{t('setup.model.noYaw')}</p>
+				)}
+				{sideslip?.isMeasured && sideslip.meanBetaDeg !== null && (
+					<p className={classes.text}>
+						{t(
+							'setup.model.beta',
+							sideslip.meanBetaDeg.toFixed(1),
+							percent(sideslip.entry),
+							percent(sideslip.exit),
+						)}
+					</p>
+				)}
+				{attitude && (
+					<p className={classes.text}>
+						{t(
+							'setup.model.attitude',
+							attitude.rollDegPerG.toFixed(2),
+							attitude.pitchDegPerG === null ? '—' : attitude.pitchDegPerG.toFixed(2),
+						)}
+					</p>
+				)}
+				{platform && (
+					<p className={classes.text}>
+						{t('setup.model.platform', Math.round(platform.dropAt200Mm))}
+					</p>
 				)}
 
 				{roll && (

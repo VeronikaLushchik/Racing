@@ -26,7 +26,10 @@ export const SETUP_GROUPS: TSetupGroup[] = [
 			{ key: 'toe', front: 'toeF', rear: 'toeR' },
 		],
 	},
-	{ key: 'tyres', rows: [{ key: 'tyrePressure', front: 'tyrePressureF', rear: 'tyrePressureR' }] },
+	{
+		key: 'tyres',
+		rows: [{ key: 'tyrePressure', front: 'tyrePressureF', rear: 'tyrePressureR' }],
+	},
 	{ key: 'aero', rows: [{ key: 'downforce', front: 'downforceF', rear: 'downforceR' }] },
 	{
 		key: 'differential',

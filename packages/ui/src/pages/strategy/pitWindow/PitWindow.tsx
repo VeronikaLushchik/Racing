@@ -302,6 +302,19 @@ const PitWindow: FC = () => {
 				}
 				className={simulation ? classes.chart_panel : undefined}
 			>
+				{neutralisedLaps > 0 && (
+					<p
+						className={classes.empty_text}
+						data-is-neutralised
+					>
+						{t(
+							trackStatus === 'sc'
+								? 'simulation.safetyCarOut'
+								: 'simulation.virtualSafetyCarOut',
+							neutralisedLaps,
+						)}
+					</p>
+				)}
 				{!simulation ? (
 					<p className={classes.empty_text}>{t('pit.needDegradation', MIN_FIT_LAPS)}</p>
 				) : (

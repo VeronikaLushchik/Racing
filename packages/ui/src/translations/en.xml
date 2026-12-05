@@ -303,6 +303,8 @@
 	<entry key="pit.targetNever">P{0} {1} is {2} s ahead: without tyre degradation the undercut cannot work.</entry>
 	<entry key="pit.chance">Chance the undercut works if they stay out {1} laps: {0}%.</entry>
 	<entry key="simulation.title">Pit stop simulation (Monte Carlo)</entry>
+	<entry key="simulation.safetyCarOut">Safety car out now: every run starts with {0} slow laps, so a stop now costs less.</entry>
+	<entry key="simulation.virtualSafetyCarOut">Virtual safety car now: every run starts with {0} slow lap.</entry>
 	<entry key="simulation.hint">{0} simulated races. Line: expected time lost against the best stop lap, dotted: 10–90% range in the same race. Green marker: best lap. Lap noise ±{1} s.</entry>
 	<entry key="simulation.expected">Expected loss</entry>
 	<entry key="simulation.band">10–90%</entry>
@@ -509,6 +511,9 @@
 	<entry key="setup.model.roll">Roll: front {0}°/G, rear {1}°/G.</entry>
 	<entry key="setup.model.pitch">Pitch: the front dives {0} mm per G of braking, the rear squats {1} mm per G of acceleration.</entry>
 	<entry key="setup.model.rollNote">Suspension travel alone cannot split the load transfer between the axles: that needs tyre loads.</entry>
+	<entry key="setup.model.beta">Body slip angle β, measured: {0}° on average in hard corners. The rear steps out (β against the turn beyond 3°) in {1}% of hard-corner samples on entry and {2}% on exit.</entry>
+	<entry key="setup.model.attitude">Body attitude against the road: roll {0}° per G, pitch {1}° per G (banking and gradient taken out).</entry>
+	<entry key="setup.model.platform">Aero platform: the body sits {0} mm lower at 200 km/h than standing still, from downforce.</entry>
 	<entry key="setup.model.weight">Weight {0} kg, {1}% on the front.</entry>
 	<entry key="setup.model.aero">Downforce at 200 km/h: {0} kg, {1}% on the front.</entry>
 	<entry key="setup.model.lltd">Lateral load transfer: {0}% on the front axle.</entry>
