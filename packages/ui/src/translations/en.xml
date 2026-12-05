@@ -512,7 +512,7 @@
 	<entry key="setup.model.roll">Roll: front {0}°/G, rear {1}°/G.</entry>
 	<entry key="setup.model.pitch">Pitch: the front dives {0} mm per G of braking, the rear squats {1} mm per G of acceleration.</entry>
 	<entry key="setup.model.rollNote">Suspension travel alone cannot split the load transfer between the axles: that needs tyre loads.</entry>
-	<entry key="setup.model.beta">Body slip angle β, measured: {0}° on average in hard corners. The rear steps out (β against the turn beyond 3°) in {1}% of hard-corner samples on entry and {2}% on exit.</entry>
+	<entry key="setup.model.beta">Body slip angle β, measured: {0}° on average in hard corners. The rear steps out (the rear axle slipping 3° more than mid-corner) in {1}% of hard-corner samples on entry and {2}% on exit.</entry>
 	<entry key="setup.model.attitude">Body attitude against the road: roll {0}° per G, pitch {1}° per G (banking and gradient taken out).</entry>
 	<entry key="setup.model.platform">Aero platform: the body sits {0} mm lower at 200 km/h than standing still, from downforce.</entry>
 	<entry key="setup.model.weight">Weight {0} kg, {1}% on the front.</entry>

@@ -135,6 +135,10 @@ test('tyre loads give weight, aero balance and LLTD', () => {
 
 test('measured body slip against the turn on exit counts as the rear stepping out', () => {
 	const collector = new DynamicsCollector();
+	// Mid-corner the car holds 1° of rear slip: that is the baseline, not a step-out.
+	for (let i = 0; i < 100; i += 1) {
+		collector.push(baseFrame(i * 16, { gLat: 1, bodySlip: -1 }), 'mid');
+	}
 	for (let i = 0; i < 400; i += 1) {
 		// Turning right (gLat > 0); on exit the travel points left of the nose: β < 0.
 		collector.push(
@@ -144,9 +148,9 @@ test('measured body slip against the turn on exit counts as the rear stepping ou
 	}
 	const { sideslip } = collector.summary();
 	assert.equal(sideslip.isMeasured, true);
-	assert.ok(Math.abs(sideslip.exit - 0.5) < 0.01);
+	assert.ok(Math.abs(sideslip.exit - 200 / 500) < 0.01);
 	assert.equal(sideslip.entry, 0);
-	assert.ok(Math.abs(sideslip.meanBetaDeg - 3) < 0.01);
+	assert.ok(Math.abs(sideslip.meanBetaDeg - (100 + 200 * 5 + 200) / 500) < 0.01);
 });
 
 test('body roll from attitude takes the road bank out, the platform drop comes from speed', () => {

@@ -46,8 +46,10 @@ export const LAZY_TAU_S = 0.2;
 /** Roll gradient that counts as soft, ° per G; front dive per G of braking that counts as soft, mm. */
 export const SOFT_ROLL_DEG = 1.2;
 export const SOFT_PITCH_MM = 25;
-/** Rear stepping out, measured: body slip against the turn beyond this, °. */
+/** Rear stepping out, measured: body slip against the turn this far beyond mid-corner, °. */
 export const SNAP_BETA_DEG = 3;
+/** CG to rear axle for the rear slip angle from β: half a typical wheelbase, m. */
+const REAR_ARM_M = 1.35;
 /** Track width used to turn height difference into roll angle, m. */
 const TRACK_WIDTH_M = 1.6;
 /** Magic Formula shape factor (slick tyre). */
@@ -297,7 +299,10 @@ export class DynamicsCollector {
 		fast: new YawCorrelator(),
 	};
 	private sideslip = { samples: 0, entry: 0, exit: 0 };
-	private betaSlip = { samples: 0, entry: 0, exit: 0, sum: 0 };
+	/** Phase (0 entry, 1 mid, 2 exit) and body slip against the turn (°), hard corners. */
+	private readonly betaRows = new TupleBuffer(2);
+	private betaSum = 0;
+	private betaCount = 0;
 	/** gLat, body roll against the road (°). */
 	private readonly attitudeRollRows = new TupleBuffer(2);
 	/** gLong, body pitch against the road (°). */
@@ -320,7 +325,8 @@ export class DynamicsCollector {
 		this.hasTyres = false;
 		this.last = null;
 		this.sideslip = { samples: 0, entry: 0, exit: 0 };
-		this.betaSlip = { samples: 0, entry: 0, exit: 0, sum: 0 };
+		this.betaSum = 0;
+		this.betaCount = 0;
 		YAW_BANDS.forEach(band => this.yawCorrelators[band].clear());
 		[
 			this.rollRows,
@@ -331,6 +337,7 @@ export class DynamicsCollector {
 			this.attitudeRollRows,
 			this.attitudePitchRows,
 			this.platformRows,
+			this.betaRows,
 		].forEach(buffer => buffer.clear());
 	}
 
@@ -374,14 +381,19 @@ export class DynamicsCollector {
 		}
 
 		// β > 0 when the car travels to the right of its nose. Turning right (gLat > 0) the
-		// travel points into the corner, so β·sign(gLat) going negative is the rear stepping out.
+		// travel points into the corner, so β·sign(gLat) going negative is the rear sliding out.
+		// A car at the limit always runs some rear slip angle, so the step-out is judged against
+		// the body slip the same car holds mid-corner (see summary).
 		const beta = frame.bodySlip ?? null;
 		if (beta !== null && speedMs > 10 && Math.abs(frame.gLat) >= CORNER_G) {
-			const stepOut = -beta * Math.sign(frame.gLat);
-			this.betaSlip.samples += 1;
-			this.betaSlip.sum += Math.abs(beta);
-			if (stepOut > SNAP_BETA_DEG && phase === 'entry') this.betaSlip.entry += 1;
-			if (stepOut > SNAP_BETA_DEG && phase === 'exit') this.betaSlip.exit += 1;
+			const phaseCode = phase === 'entry' ? 0 : phase === 'mid' ? 1 : 2;
+			// Slip angle at the rear axle: the geometry alone points the CG into the turn by
+			// b·κ (more at low speed), which is not the rear letting go.
+			const curvature = Math.abs((frame.gLat * G) / (speedMs * speedMs));
+			const rearSlip = REAR_ARM_M * curvature * RAD_TO_DEG - beta * Math.sign(frame.gLat);
+			this.betaRows.push(phaseCode, rearSlip);
+			this.betaSum += Math.abs(beta);
+			this.betaCount += 1;
 		}
 
 		if (frame.speed >= MIN_SPEED_KMH) {
@@ -444,6 +456,32 @@ export class DynamicsCollector {
 				);
 			}
 		}
+	}
+
+	/** Share of entry and exit samples sliding further than the mid-corner body slip. */
+	private betaStepOut(): { samples: number; entry: number; exit: number; meanBetaDeg: number } {
+		const mid: number[] = [];
+		const all: number[] = [];
+		this.betaRows.forEach(row => {
+			all.push(row[1]);
+			if (row[0] === 1) mid.push(row[1]);
+		});
+		const pool = (mid.length >= 30 ? mid : all).sort((a, b) => a - b);
+		const baseline = pool[Math.floor(pool.length / 2)];
+		let entry = 0;
+		let exit = 0;
+		this.betaRows.forEach(row => {
+			if (row[1] <= baseline + SNAP_BETA_DEG) return;
+			if (row[0] === 0) entry += 1;
+			if (row[0] === 2) exit += 1;
+		});
+		const samples = this.betaRows.count;
+		return {
+			samples,
+			entry: entry / samples,
+			exit: exit / samples,
+			meanBetaDeg: this.betaSum / this.betaCount,
+		};
 	}
 
 	summary(): TDynamicsEvidence {
@@ -524,17 +562,10 @@ export class DynamicsCollector {
 		}
 
 		const level: TModelLevel = this.hasTyres ? 'full' : this.hasYaw ? 'dynamic' : 'steering';
-		const beta = this.betaSlip;
 		// The measured body slip angle beats the yaw-rate estimate when the source sends it.
 		const sideslip: TDynamicsEvidence['sideslip'] =
-			beta.samples > 0
-				? {
-						samples: beta.samples,
-						entry: beta.entry / beta.samples,
-						exit: beta.exit / beta.samples,
-						isMeasured: true,
-						meanBetaDeg: beta.sum / beta.samples,
-					}
+			this.betaRows.count > 0
+				? { ...this.betaStepOut(), isMeasured: true }
 				: this.measuredG && this.hasYaw && this.sideslip.samples > 0
 					? {
 							samples: this.sideslip.samples,

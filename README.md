@@ -263,7 +263,8 @@ corrected for the change of speed (`ṙ − r·v̇/v`). Cross- and auto-correlat
 impulse response, and `τ` is the grid value whose first-order response fits it best. Above 0.2 s the
 car is lazy on turn-in. The rear stepping out is read from the body slip angle when the source sends
 it (GT7: the angle between the car's heading, from its orientation quaternion, and its velocity; the
-rear is out when `−β·sign(a_y)` passes 3° in a hard corner), else from the yaw rate against a measured
+rear axle slip angle `α_r ≈ b·κ − β·sign(a_y)` (b ≈ 1.35 m) on entry or exit is 3° more than the
+median the car holds mid-corner, since a car at the limit always runs some rear slip), else from the yaw rate against a measured
 G sensor (`r − a_y/v` above 2 °/s).
 
 **Gear changes** (`gearShiftModel.ts`). On the 2 m grid an upshift is a step of the rounded gear
