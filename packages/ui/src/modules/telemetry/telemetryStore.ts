@@ -279,19 +279,26 @@ export class TelemetryStore {
 		// Laps recorded since the page opened win over their saved copies.
 		const known = new Set(this.meta.lapRecords.map(record => record.lap));
 		const lapRecords = this.mergeLapRecords(saved.filter(record => !known.has(record.lap)));
-		if (!this.referenceTrace) {
-			const best = lapRecords
-				.filter(record => record.isValid)
-				.sort((a, b) => a.lapTimeMs - b.lapTimeMs)[0];
-			if (best) {
-				this.referenceTrace = LapTrace.fromArrays(
-					best.lap,
-					best.distance,
-					best.channels.timeMs,
-				);
-			}
+		const best = lapRecords
+			.filter(record => record.isValid)
+			.sort((a, b) => a.lapTimeMs - b.lapTimeMs)[0];
+		// The restored best stays the best until a faster lap: a slower first lap after the
+		// reload must not take over the delta reference.
+		const isRestoredBest =
+			!!best && (this.meta.bestLapMs === null || best.lapTimeMs < this.meta.bestLapMs);
+		if (best && (isRestoredBest || !this.referenceTrace)) {
+			// The record's grid is stretched to the track length; live frames are not.
+			const scale = best.distanceScale || 1;
+			this.referenceTrace = LapTrace.fromArrays(
+				best.lap,
+				scale === 1 ? best.distance : best.distance.map(d => d / scale),
+				best.channels.timeMs,
+			);
 		}
-		this.updateMeta({ lapRecords });
+		this.updateMeta({
+			lapRecords,
+			bestLapMs: isRestoredBest && best ? best.lapTimeMs : this.meta.bestLapMs,
+		});
 	}
 
 	private mergeLapRecords(records: TLapRecord[]): TLapRecord[] {

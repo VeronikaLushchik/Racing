@@ -303,6 +303,7 @@
 	<entry key="pit.targetNever">P{0} {1} is {2} s ahead: without tyre degradation the undercut cannot work.</entry>
 	<entry key="pit.chance">Chance the undercut works if they stay out {1} laps: {0}%.</entry>
 	<entry key="simulation.title">Pit stop simulation (Monte Carlo)</entry>
+	<entry key="simulation.fuelRange">The fuel lasts about {0} more laps: only stops before then are options.</entry>
 	<entry key="simulation.safetyCarOut">Safety car out now: every run starts with {0} slow laps, so a stop now costs less.</entry>
 	<entry key="simulation.virtualSafetyCarOut">Virtual safety car now: every run starts with {0} slow lap.</entry>
 	<entry key="simulation.hint">{0} simulated races. Line: expected time lost against the best stop lap, dotted: 10–90% range in the same race. Green marker: best lap. Lap noise ±{1} s.</entry>

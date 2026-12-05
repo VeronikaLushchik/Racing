@@ -15,7 +15,9 @@ import type { TDegradationState } from './tyreDegradationModel';
  *   p + d·(j − k − a) + ε_j, plus the warm-up loss on lap k + 1.
  * Safety car laps cost the same whatever the tyres. A stop costs the pit loss, or
  * `SC_PIT_FACTOR` of it under a safety car since the field is slow anyway.
- * Fuel burn is the same for every stop lap, so it cancels out and is left out.
+ * Fuel burn is the same for every stop lap, so it cancels out and is left out. What fuel does
+ * decide is which options exist: with `fuelRangeLaps` known, a stop later than the fuel lasts,
+ * or no stop at all when the race is longer, is not an option (the stop refuels to the end).
  */
 
 /** Share of the pit loss paid when stopping under a safety car. */
@@ -38,6 +40,8 @@ export interface TStrategyInput {
 	safetyCarChance: number;
 	/** Laps from now that are already neutralised (a safety car or VSC out now). */
 	neutralisedLaps?: number;
+	/** Laps the fuel in the car lasts after the current one; null or missing when unknown. */
+	fuelRangeLaps?: number | null;
 	runs?: number;
 	seed?: number;
 }
@@ -106,8 +110,12 @@ export const simulateStrategy = (input: TStrategyInput): TStrategyResult | null 
 	const l10 = l00 > 0 ? covariance[1] / l00 : 0;
 	const l11 = Math.sqrt(Math.max(0, covariance[2] - l10 * l10));
 
-	// Options: stop at the end of lap 1..laps−1, or never.
-	const optionCount = laps;
+	// Options: stop at the end of lap 1..laps−1, or never; fuel rules out the stops it cannot reach.
+	const range = input.fuelRangeLaps ?? null;
+	const stops = Array.from({ length: laps }, (_, option) => option + 1).filter(
+		stopIn => range === null || stopIn <= Math.max(1, Math.floor(range)),
+	);
+	const optionCount = stops.length;
 	const totals = Array.from({ length: optionCount }, () => new Float64Array(runs));
 	const wins = new Float64Array(optionCount);
 	let runsWithSafetyCar = 0;
@@ -140,7 +148,7 @@ export const simulateStrategy = (input: TStrategyInput): TStrategyResult | null 
 		let bestTotal = Infinity;
 		let bestOption = 0;
 		for (let option = 0; option < optionCount; option += 1) {
-			const stopIn = option + 1;
+			const stopIn = stops[option];
 			const isNoStop = stopIn >= laps;
 			let total = 0;
 			for (let j = 1; j <= laps; j += 1) {
@@ -174,8 +182,8 @@ export const simulateStrategy = (input: TStrategyInput): TStrategyResult | null 
 	const options: TStopOption[] = totals.map((values, option) => {
 		const sorted = values.map((value, run) => value - bestTotals[run]).sort();
 		return {
-			stopIn: option + 1,
-			isNoStop: option + 1 >= laps,
+			stopIn: stops[option],
+			isNoStop: stops[option] >= laps,
 			meanS: means[option] - means[bestIndex],
 			p10S: percentile(sorted, 0.1),
 			p90S: percentile(sorted, 0.9),

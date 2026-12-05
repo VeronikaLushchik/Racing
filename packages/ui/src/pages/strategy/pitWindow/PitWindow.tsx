@@ -42,7 +42,10 @@ const PitWindow: FC = () => {
 	const totalLaps = session?.totalLaps ?? null;
 	const lapsDone = laps.length > 0 ? laps[laps.length - 1].lap : 0;
 	useEffect(() => {
-		if (totalLaps) setLapsLeft(Math.max(1, Math.min(MAX_LAPS_LEFT, totalLaps - lapsDone)));
+		// Laps left after the one being driven now.
+		if (totalLaps) {
+			setLapsLeft(Math.max(1, Math.min(MAX_LAPS_LEFT, totalLaps - lapsDone - 1)));
+		}
 	}, [totalLaps, lapsDone]);
 	// A safety car or VSC out now neutralises the next laps in every simulated race.
 	const neutralisedLaps = trackStatus === 'sc' ? SC_MIN_LAPS : trackStatus === 'vsc' ? 1 : 0;
@@ -81,6 +84,14 @@ const PitWindow: FC = () => {
 				)
 			: null;
 
+	// Laps the fuel lasts after the current one: the fuel at the start of this lap, less this lap.
+	const fuelNow = stint ? (degradation?.fuelNowL ?? null) : null;
+	const fuelPerLapL = degradation?.fuelPerLapL ?? null;
+	const fuelRangeLaps =
+		fuelNow !== null && fuelPerLapL !== null && fuelPerLapL > 0
+			? Math.max(0, fuelNow / fuelPerLapL - 1)
+			: null;
+
 	const simulation = useMemo(
 		() =>
 			degradation
@@ -92,9 +103,18 @@ const PitWindow: FC = () => {
 						warmUpLossS: profile.warmUpLossS,
 						safetyCarChance: safetyCarPct / 100,
 						neutralisedLaps,
+						fuelRangeLaps,
 					})
 				: null,
-		[degradation, lapsLeft, pitLossS, profile.warmUpLossS, safetyCarPct, neutralisedLaps],
+		[
+			degradation,
+			lapsLeft,
+			pitLossS,
+			profile.warmUpLossS,
+			safetyCarPct,
+			neutralisedLaps,
+			fuelRangeLaps,
+		],
 	);
 	const lastLap = stint?.[stint.length - 1].lap ?? 0;
 	const runnerUp = simulation
@@ -302,6 +322,11 @@ const PitWindow: FC = () => {
 				}
 				className={simulation ? classes.chart_panel : undefined}
 			>
+				{fuelRangeLaps !== null && fuelRangeLaps < lapsLeft && (
+					<p className={classes.empty_text}>
+						{t('simulation.fuelRange', Math.floor(fuelRangeLaps))}
+					</p>
+				)}
 				{neutralisedLaps > 0 && (
 					<p
 						className={classes.empty_text}

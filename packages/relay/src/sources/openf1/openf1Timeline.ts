@@ -241,9 +241,12 @@ export class OpenF1Timeline {
 
 	/** Whether a safety car, VSC or red flag was out at any time in [fromMs, toMs]. */
 	private isNeutralised(fromMs: number, toMs: number): boolean {
-		const neutral = (status: TTrackStatus) => status === 'sc' || status === 'vsc' || status === 'red';
+		const neutral = (status: TTrackStatus) =>
+			status === 'sc' || status === 'vsc' || status === 'red';
 		if (neutral(this.statusAt(fromMs))) return true;
-		return this.statusChanges.some(change => change.t > fromMs && change.t <= toMs && neutral(change.status));
+		return this.statusChanges.some(
+			change => change.t > fromMs && change.t <= toMs && neutral(change.status),
+		);
 	}
 
 	/** Laps that finished in (fromMs, toMs]. */

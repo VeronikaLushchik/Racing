@@ -525,6 +525,7 @@ type TTranslationKey =
 	| 'simulation.bestShare'
 	| 'simulation.bestShareHint'
 	| 'simulation.expected'
+	| 'simulation.fuelRange'
 	| 'simulation.hint'
 	| 'simulation.lap'
 	| 'simulation.lapsLeft'

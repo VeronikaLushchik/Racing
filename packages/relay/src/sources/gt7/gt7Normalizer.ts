@@ -183,7 +183,8 @@ export class Gt7Normalizer {
 			rideHeight: packet.bodyHeight,
 			clutch: packet.clutchPedal,
 			// 15 means the game shows no suggestion.
-			suggestedGear: packet.suggestedGear > 0 && packet.suggestedGear < 15 ? packet.suggestedGear : null,
+			suggestedGear:
+				packet.suggestedGear > 0 && packet.suggestedGear < 15 ? packet.suggestedGear : null,
 			// GT7 reports 1 + boost.
 			boost: packet.turboBoost > 0 ? packet.turboBoost - 1 : null,
 			oilPressure: packet.oilPressure,

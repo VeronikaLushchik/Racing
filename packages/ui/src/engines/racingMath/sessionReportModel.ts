@@ -489,8 +489,12 @@ export const buildSessionReport = (input: TSessionReportInput): TSessionReport |
 	if (shifts?.highGearCorners.length) {
 		findings.push({ id: 'gearTooHigh', args: [cornerList(shifts.highGearCorners)] });
 	}
-	if (records.length >= 4 && summary.invalidLapCount / records.length >= INVALID_SHARE) {
-		findings.push({ id: 'trackLimits', args: [summary.invalidLapCount] });
+	// Pit laps and laps behind a safety car are invalid too, but not the driver's doing.
+	const cutLaps = records.filter(
+		record => !record.isValid && !record.isPitLap && !record.isNeutralised,
+	).length;
+	if (records.length >= 4 && cutLaps / records.length >= INVALID_SHARE) {
+		findings.push({ id: 'trackLimits', args: [cutLaps] });
 	}
 
 	const setupAdvice =
