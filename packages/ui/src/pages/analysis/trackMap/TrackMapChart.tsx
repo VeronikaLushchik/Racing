@@ -3,13 +3,13 @@ import React, { FC, useEffect, useRef } from 'react';
 import echarts from 'src/modules/chart/echartsCore';
 import { useTheme } from '~@ui/common/themeContext';
 import { useTelemetryStore } from 'src/modules/telemetry/useTelemetry';
-import { buildTrackMapOption, TColorScale, TTrackLine } from './trackMapFunctions';
+import { buildTrackMapOption, displayRoad, TColorScale, TTrackLine } from './trackMapFunctions';
 
 import { LIVE_CAR_HZ } from './trackMapConstants';
 
 import { TCorner } from '~@engines/racingMath/ghostLapModel';
 import { TSectorMark } from '~@engines/racingMath/trackMapModel';
-import { TRoad } from '~@engines/racingMath/racingLineModel';
+import { nearestRoadIndex, TRoad, widenPoint } from '~@engines/racingMath/racingLineModel';
 import { TLapRecord } from 'src/modules/telemetry/lapTypings';
 
 import classes from './trackMap.module.scss';
@@ -65,8 +65,18 @@ const TrackMapChart: FC<TrackMapChartProps> = props => {
 		const observer = new ResizeObserver(() => {
 			chart.resize();
 			chart.setOption(build());
+			display = displayRoad(road, container.clientWidth, container.clientHeight);
 		});
 		observer.observe(container);
+
+		// The map widens the road; the live car is moved onto it the same way.
+		let display = displayRoad(road, container.clientWidth, container.clientHeight);
+		let roadIndex = -1;
+		const placeCar = (x: number, z: number): number[] => {
+			if (!display) return [x, z];
+			roadIndex = nearestRoadIndex(display.road, x, z, roadIndex);
+			return widenPoint(display, x, z, roadIndex);
+		};
 
 		let lastVersion = -1;
 		const timer = window.setInterval(() => {
@@ -76,7 +86,7 @@ const TrackMapChart: FC<TrackMapChartProps> = props => {
 			}
 			lastVersion = store.frameVersion;
 			chart.setOption(
-				{ series: [{ id: 'car', data: [[frame.x, frame.z]] }] },
+				{ series: [{ id: 'car', data: [placeCar(frame.x, frame.z)] }] },
 				{ lazyUpdate: true },
 			);
 		}, 1000 / LIVE_CAR_HZ);

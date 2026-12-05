@@ -1,7 +1,6 @@
 import React, { FC, useCallback, useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 
-import Button from '~@ui/Button/Button';
 import LapTimesChart from 'src/pages/analysis/sessionReport/LapTimesChart';
 import SetupAdviceList from 'src/pages/setup/common/SetupAdviceList';
 import VehicleModelPanel from 'src/pages/setup/vehicleModel/VehicleModelPanel';
@@ -45,7 +44,8 @@ import { SETUP_FIELD_SPECS } from '~@engines/racingMath/setupAdvisorModel';
 import classes from './printReport.module.scss';
 
 interface PrintReportProps {
-	onClose: () => void;
+	/** Called once the PDF is saved (error null) or could not be made. */
+	onDone: (error: unknown) => void;
 }
 
 const percent = (value: number): string => `${Math.round(value * 100)}%`;
@@ -59,11 +59,11 @@ const THEME: TThemeContext = { themeName: 'dark', theme: printTheme };
 /**
  * The whole session on A4 pages: summary, where the time is, laps, driving, corners, the track
  * and lines, traces, trail braking, tyres, balance, vehicle model, setup advice and the setup
- * used. It is laid out at paper width on screen too, then handed to the browser's print dialog,
- * whose "Save as PDF" writes the file.
+ * used. It is laid out off screen at paper width, sent to the relay, which prints it with
+ * Puppeteer, and the PDF it returns is saved: the user only sees the file download.
  */
 const PrintReport: FC<PrintReportProps> = props => {
-	const { onClose } = props;
+	const { onDone } = props;
 
 	const t = useTranslation();
 	const { lapRecords, session } = useTelemetryMeta();
@@ -101,43 +101,32 @@ const PrintReport: FC<PrintReportProps> = props => {
 		.toISOString()
 		.slice(0, 10)}`;
 
-	const print = useCallback(() => window.print(), []);
-
 	const paperRef = useRef<HTMLElement>(null);
-	const { downloadPdf, isPdfLoading, pdfError } = useReportPdf();
+	const { downloadPdf } = useReportPdf();
 	const footer = `${trackTitle} · ${createdAt.toLocaleDateString()}`;
 
-	const download = useCallback(() => {
-		if (!paperRef.current) return;
-		downloadPdf({
-			title: fileTitle,
-			html: buildReportDocument(
-				paperRef.current,
-				printTheme as unknown as Record<string, string>,
-				fileTitle,
-			),
-			footer,
-		});
-	}, [downloadPdf, fileTitle, footer]);
-
 	useEffect(() => {
-		// The browser's print dialog names the PDF after the page title.
-		const previous = document.title;
-		document.title = fileTitle;
-		document.body.dataset.isPrinting = 'true';
-		return () => {
-			document.title = previous;
-			delete document.body.dataset.isPrinting;
-		};
-	}, [fileTitle]);
-
-	useEffect(() => {
-		// "Export PDF" opened this view, so the file is what was asked for. Charts draw on the
-		// first frames; render once they are on the page. Without a lap there is nothing to print.
-		if (!report) return undefined;
-		const timer = window.setTimeout(download, 1500);
+		// Charts draw on their first frames; take the page once they are there.
+		const timer = window.setTimeout(() => {
+			if (!paperRef.current) {
+				onDone(new Error('Report not rendered'));
+				return;
+			}
+			downloadPdf(
+				{
+					title: fileTitle,
+					html: buildReportDocument(
+						paperRef.current,
+						printTheme as unknown as Record<string, string>,
+						fileTitle,
+					),
+					footer,
+				},
+				{ onSuccess: () => onDone(null), onError: error => onDone(error) },
+			);
+		}, 1500);
 		return () => window.clearTimeout(timer);
-		// Only once, when the report opens.
+		// Once, when the export starts.
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, []);
 
@@ -596,34 +585,8 @@ const PrintReport: FC<PrintReportProps> = props => {
 			<div
 				className={classes.print_root}
 				style={printTheme as React.CSSProperties}
+				aria-hidden="true"
 			>
-				<div className={classes.toolbar}>
-					<p className={classes.muted}>
-						{isPdfLoading
-							? t('print.pdfLoading')
-							: pdfError
-								? t('print.pdfError')
-								: t('print.toolbarHint')}
-					</p>
-					<Button
-						onClick={download}
-						disabled={isPdfLoading}
-					>
-						{t('print.download')}
-					</Button>
-					<Button
-						variant="secondary"
-						onClick={print}
-					>
-						{t('print.print')}
-					</Button>
-					<Button
-						variant="secondary"
-						onClick={onClose}
-					>
-						{t('print.close')}
-					</Button>
-				</div>
 				<article
 					ref={paperRef}
 					className={classes.paper}

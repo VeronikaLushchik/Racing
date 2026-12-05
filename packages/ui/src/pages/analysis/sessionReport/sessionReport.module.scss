@@ -212,3 +212,11 @@
 	color: $text_disabled;
 	@extend %font-body-sm;
 }
+
+.export_error {
+	max-width: 480px;
+	margin: 0 0 0 auto;
+
+	color: $system_dangerous;
+	@extend %font-body-sm;
+}

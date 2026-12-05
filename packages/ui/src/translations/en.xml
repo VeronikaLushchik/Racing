@@ -231,7 +231,7 @@
 	<entry key="trackMap.rightShort">to the right</entry>
 	<entry key="trackMap.leftShort">to the left</entry>
 	<entry key="trackMap.lineSame">This lap follows the best line within 1.5 m all the way round.</entry>
-	<entry key="trackMap.roadHint">Road edges are estimated from how far your {0} clean laps spread, at least 12 m wide: no game sends track limits.</entry>
+	<entry key="trackMap.roadHint">Road edges are estimated from how far your {0} clean laps spread, at least 12 m wide: no game sends track limits. On the whole-track view the road is drawn wider than it is, with each line at the same share of the width, so the line can be seen. Gaps in the table are true metres.</entry>
 	<entry key="trackMap.opponentsHint">Other cars are not drawn: no source reports their position on track.</entry>
 	<entry key="degradation.title">Tyre degradation</entry>
 	<entry key="degradation.needLaps">The forecast needs {0} clean laps in this stint (valid laps, not counting the first lap or in/out laps).</entry>
@@ -677,12 +677,8 @@
 	<entry key="upload.channel.racePosition">Race position</entry>
 	<entry key="upload.channelUse.racePosition">Position in the timing table.</entry>
 	<entry key="print.button">Export PDF</entry>
-	<entry key="print.toolbarHint">The report is printed to an A4 PDF by the relay (Puppeteer) and downloads by itself.</entry>
-	<entry key="print.print">Print</entry>
-	<entry key="print.download">Download PDF</entry>
 	<entry key="print.pdfLoading">Rendering the PDF…</entry>
 	<entry key="print.pdfError">The relay could not render the PDF. Is it running? If Chrome is missing, run “npx puppeteer browsers install chrome” in packages/relay. Print still works.</entry>
-	<entry key="print.close">Close</entry>
 	<entry key="print.kicker">Race telemetry · session debrief</entry>
 	<entry key="print.title">Session analysis</entry>
 	<entry key="print.unknownTrack">Unknown track</entry>

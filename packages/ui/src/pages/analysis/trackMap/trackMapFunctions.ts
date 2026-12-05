@@ -5,7 +5,13 @@ import { deltaRate, squareBounds, symmetricRange } from '~@engines/racingMath/tr
 import { LEGEND_HEIGHT_PX, MAP_MARGIN_PX, TTrackChannel } from './trackMapConstants';
 
 import { TCorner } from '~@engines/racingMath/ghostLapModel';
-import { TRoad } from '~@engines/racingMath/racingLineModel';
+import {
+	displayFactor,
+	TDisplayRoad,
+	TRoad,
+	widenPath,
+	widenRoad,
+} from '~@engines/racingMath/racingLineModel';
 import { TSectorMark } from '~@engines/racingMath/trackMapModel';
 import { TLapRecord } from 'src/modules/telemetry/lapTypings';
 import { TColorScheme } from '~@ui/common/themes';
@@ -40,6 +46,29 @@ export interface TTrackLine {
 	x: Float32Array;
 	z: Float32Array;
 }
+
+/**
+ * The road as the map draws it: widened so the driving line can be seen on it at the whole-track
+ * view (see racingLineModel). Bounds are taken from the true road first, which fixes the scale.
+ */
+export const displayRoad = (
+	road: TRoad | null,
+	width: number,
+	height: number,
+): TDisplayRoad | null => {
+	if (!road) return null;
+	const plotWidth = width - MAP_MARGIN_PX * 2;
+	const plotHeight = height - MAP_MARGIN_PX * 2 - LEGEND_HEIGHT_PX;
+	const bounds = squareBounds(
+		[...road.leftX, ...road.rightX],
+		[...road.leftZ, ...road.rightZ],
+		plotWidth,
+		plotHeight,
+		0.07,
+	);
+	const pixelsPerMetre = plotWidth / Math.max(1e-6, bounds.xMax - bounds.xMin);
+	return widenRoad(road, displayFactor(road, pixelsPerMetre));
+};
 
 const pathPoints = (x: ArrayLike<number>, z: ArrayLike<number>, isClosed: boolean): number[][] => {
 	const points = Array.from({ length: x.length }, (_, i) => [x[i], z[i]]);
@@ -133,9 +162,12 @@ export const buildTrackMapOption = (
 	input: TTrackMapInput,
 	theme: TColorScheme,
 ): EChartsCoreOption => {
-	const { lap, values, scale, corners, sectors, width, height, road, lines, lineGap, labels } =
-		input;
-	const { x, z } = lap.channels;
+	const { lap, values, scale, corners, sectors, width, height, lines, lineGap, labels } = input;
+	const display = displayRoad(input.road, width, height);
+	const road = display?.road ?? null;
+	const [x, z] = display
+		? widenPath(lap.channels.x, lap.channels.z, display)
+		: [lap.channels.x, lap.channels.z];
 	const plotWidth = width - MAP_MARGIN_PX * 2;
 	const plotHeight = height - MAP_MARGIN_PX * 2 - LEGEND_HEIGHT_PX;
 	const bounds = road
@@ -211,17 +243,20 @@ export const buildTrackMapOption = (
 				})),
 			]
 		: [];
-	const lineSeries = lines.map(line => ({
-		id: `line-${line.lap}`,
-		type: 'line',
-		silent: true,
-		showSymbol: false,
-		lineStyle: line.isReference
-			? { width: 1.5, color: theme['--text-primary'], type: 'dashed', opacity: 0.85 }
-			: { width: 1, color: theme['--chart-ghost'], opacity: 0.45 },
-		data: pathPoints(line.x, line.z, false),
-		z: 2,
-	}));
+	const lineSeries = lines.map(line => {
+		const [lineX, lineZ] = display ? widenPath(line.x, line.z, display) : [line.x, line.z];
+		return {
+			id: `line-${line.lap}`,
+			type: 'line',
+			silent: true,
+			showSymbol: false,
+			lineStyle: line.isReference
+				? { width: 1.5, color: theme['--text-primary'], type: 'dashed', opacity: 0.85 }
+				: { width: 1, color: theme['--chart-ghost'], opacity: 0.45 },
+			data: pathPoints(lineX, lineZ, false),
+			z: 2,
+		};
+	});
 	const axis = { type: 'value', show: false, scale: true };
 	const label = {
 		show: true,
@@ -285,7 +320,7 @@ export const buildTrackMapOption = (
 			{
 				id: 'track',
 				type: 'scatter',
-				symbolSize: road ? Math.max(3, Math.min(6, 1.2 * pixelsPerMetre)) : 5,
+				symbolSize: 4,
 				data: points,
 				z: 2.5,
 			},
@@ -322,7 +357,10 @@ export const buildTrackMapOption = (
 					formatter: (param: { dataIndex: number }) =>
 						`S${sectors[param.dataIndex].sector}`,
 				},
-				data: sectors.map(mark => [mark.x, mark.z]),
+				data: sectors.map(mark => {
+					const index = Math.round(mark.distance / lap.step);
+					return index < x.length ? [x[index], z[index]] : [mark.x, mark.z];
+				}),
 				z: 3,
 			},
 			{

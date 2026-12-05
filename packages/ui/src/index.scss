@@ -25,18 +25,8 @@ select {
 	font: inherit;
 }
 
-// The printed session report (pages/report): A4 pages with only the report on them.
+// The session report PDF (pages/report): Puppeteer prints the report document on A4.
 @page {
 	size: A4;
 	margin: 14mm 14mm 16mm;
-}
-
-@media print {
-	body[data-is-printing='true'] {
-		background: #ffffff;
-
-		#root {
-			display: none;
-		}
-	}
 }

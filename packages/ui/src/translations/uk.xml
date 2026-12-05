@@ -231,7 +231,7 @@
 	<entry key="trackMap.rightShort">праворуч</entry>
 	<entry key="trackMap.leftShort">ліворуч</entry>
 	<entry key="trackMap.lineSame">Це коло всю дистанцію йде в межах 1,5 м від найкращої траєкторії.</entry>
-	<entry key="trackMap.roadHint">Межі дороги оцінено з того, наскільки розходяться твої {0} чисті кола, ширина щонайменше 12 м: жодна гра не передає межі траси.</entry>
+	<entry key="trackMap.roadHint">Краї дороги оцінено за тим, наскільки розходяться твої {0} чисті кола, щонайменше 12 м: жодна гра не передає межі траси. На загальному вигляді дорогу намальовано ширшою, ніж є, а кожна лінія стоїть на тій самій частці ширини, щоб траєкторію було видно. Відстані в таблиці справжні, у метрах.</entry>
 	<entry key="trackMap.opponentsHint">Інші авто не показано: жодне джерело не передає їхню позицію на трасі.</entry>
 	<entry key="degradation.title">Знос шин</entry>
 	<entry key="degradation.needLaps">Для прогнозу потрібно {0} чисті кола в цьому стинті (зараховані кола, без першого кола та заїздів у піт).</entry>
@@ -677,12 +677,8 @@
 	<entry key="upload.channel.racePosition">Позиція в гонці</entry>
 	<entry key="upload.channelUse.racePosition">Позиція в таблиці хронометражу.</entry>
 	<entry key="print.button">Експорт у PDF</entry>
-	<entry key="print.toolbarHint">Релей (Puppeteer) друкує звіт у PDF формату A4, файл завантажиться сам.</entry>
-	<entry key="print.print">Друк</entry>
-	<entry key="print.download">Завантажити PDF</entry>
 	<entry key="print.pdfLoading">Готую PDF…</entry>
 	<entry key="print.pdfError">Релей не зміг зробити PDF. Він запущений? Якщо бракує Chrome, виконай «npx puppeteer browsers install chrome» у packages/relay. Друк працює й так.</entry>
-	<entry key="print.close">Закрити</entry>
 	<entry key="print.kicker">Телеметрія · розбір заїзду</entry>
 	<entry key="print.title">Аналіз заїзду</entry>
 	<entry key="print.unknownTrack">Невідома траса</entry>
