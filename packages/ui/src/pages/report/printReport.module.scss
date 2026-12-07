@@ -213,6 +213,11 @@
 		break-inside: avoid;
 	}
 
+	// Numbers with their units: never split a value from its unit or a label from its number.
+	&[data-is-compact='true'] td {
+		white-space: nowrap;
+	}
+
 	tr[data-is-best='true'] td {
 		color: $sector_purple;
 		font-weight: 600;

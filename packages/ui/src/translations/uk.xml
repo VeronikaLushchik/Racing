@@ -419,6 +419,15 @@
 	<entry key="report.details.carHint">напр. Porsche 911 GT3 R</entry>
 	<entry key="report.details.track">Траса</entry>
 	<entry key="report.details.trackHint">напр. Spa-Francorchamps</entry>
+	<entry key="setup.model.gradientCompare">З керма він {0}°/G (розділ «Баланс»). Це дві оцінки однієї величини: з керма враховує всю машину в рівних поворотах без педалей, з кутів ковзання лише шини, у жорсткіших поворотах ближче до межі зчеплення. {1}</entry>
+	<entry key="setup.model.gradientAgree">Вони збігаються: баланс тримається аж до межі.</entry>
+	<entry key="setup.model.gradientMoreAtLimit">З кутів ковзання значення більше: ближче до межі машина недоповертає сильніше.</entry>
+	<entry key="setup.model.gradientLessAtLimit">З кутів ковзання значення менше: ближче до межі машина стає вертлявішою.</entry>
+	<entry key="print.gradientNote">Стовпці градієнта пораховано з керма в рівних поворотах без педалей (кут коліс понад геометрію на кожен G). Стовпці фаз порівнюють кермо з поворотом окремо на вході, в апексі й на виході, тож машина може плужити на вході й бути майже нейтральною загалом.</entry>
+	<entry key="setup.note.mixedEntry">Глибше на вході машина водночас плужить, тож це занадто різкий вхід у поворот, а не сетап, що помиляється з одного боку: зрив стається на першому повороті керма, коли гальмо ще натиснуте сильно. Спершу відпускай гальмо плавніше, поки повертаєш. Баланс гальм і диференціал на гальмуванні не чіпаємо: будь-яка з цих змін лише поміняє зрив на більше плуження або навпаки.</entry>
+	<entry key="units.m">м</entry>
+	<entry key="units.s">с</entry>
+	<entry key="units.kmh">км/год</entry>
 	<entry key="setup.or">або</entry>
 	<entry key="setup.balanceTitle">Баланс за фазами повороту</entry>
 	<entry key="setup.balanceHint">Скільки керма потрібно відносно геометрії повороту, 100% = нейтрально. Більше: недостатня повертальність, менше: надлишкова.</entry>
@@ -541,7 +550,7 @@
 	<entry key="setup.model.weight">Вага {0} кг, {1}% на передній осі.</entry>
 	<entry key="setup.model.aero">Притискна сила на 200 км/год: {0} кг, {1}% на передню вісь.</entry>
 	<entry key="setup.model.lltd">Бічне перенесення навантаження: {0}% на передню вісь.</entry>
-	<entry key="setup.model.slipGradient">Градієнт недостатньої повертаності з кутів ковзання: {0}°/G.</entry>
+	<entry key="setup.model.slipGradient">Градієнт недостатньої повертаності з кутів ковзання шин (α_f − α_r): {0}°/G.</entry>
 	<entry key="setup.model.tyreTitle">Криві шин (підгонка Magic Formula)</entry>
 	<entry key="setup.model.tyre.front">Перед</entry>
 	<entry key="setup.model.tyre.rear">Зад</entry>

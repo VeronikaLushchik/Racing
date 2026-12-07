@@ -101,6 +101,9 @@ const SetupAdviceList: FC<SetupAdviceListProps> = props => {
 						{t(`setup.advice.${item.id}.why` as TTranslationKey)}{' '}
 						<span className={classes.muted}>{evidenceText(t, item)}</span>
 					</p>
+					{item.note === 'mixedEntry' && (
+						<p className={classes.yields}>{t('setup.note.mixedEntry')}</p>
+					)}
 					{item.yieldsTo && (
 						<p className={classes.yields}>
 							{item.id === 'entryUndersteer' && item.yieldsTo === 'entrySnap'

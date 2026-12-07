@@ -540,7 +540,10 @@ export const buildSessionReport = (input: TSessionReportInput): TSessionReport |
 	improvements.sort((a, b) => (b.gainS ?? 0) - (a.gainS ?? 0));
 	const ranked = improvements.slice(0, MAX_IMPROVEMENTS);
 	// The strongest setup finding closes the list: it changes the car, not the driving.
-	const strongestSetup = setupAdvice.find(advice => advice.changes.length > 0);
+	// A finding the data is unsure about only closes the list when there is nothing better.
+	const withChanges = setupAdvice.filter(advice => advice.changes.length > 0);
+	const strongestSetup =
+		withChanges.find(advice => advice.confidence !== 'low') ?? withChanges[0];
 	if (strongestSetup) {
 		ranked.push({ kind: 'setup', gainS: null, advice: strongestSetup });
 	}

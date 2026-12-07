@@ -419,6 +419,15 @@
 	<entry key="report.details.carHint">e.g. Porsche 911 GT3 R</entry>
 	<entry key="report.details.track">Track</entry>
 	<entry key="report.details.trackHint">e.g. Spa-Francorchamps</entry>
+	<entry key="setup.model.gradientCompare">From the steering it is {0}°/G (balance section). These are two estimates of the same quantity: the steering one covers the whole car in steady corners without pedals, the slip-angle one only the tyres, in harder corners closer to the grip limit. {1}</entry>
+	<entry key="setup.model.gradientAgree">They agree: the balance holds up to the limit.</entry>
+	<entry key="setup.model.gradientMoreAtLimit">The slip-angle value is higher: the car understeers more as it nears the limit.</entry>
+	<entry key="setup.model.gradientLessAtLimit">The slip-angle value is lower: the car gets looser as it nears the limit.</entry>
+	<entry key="print.gradientNote">The gradient columns come from the steering in steady corners without pedals (wheel angle beyond the geometry per G). The phase columns compare steering with the corner separately on entry, at the apex and on exit, so a car can push on entry and still be close to neutral overall.</entry>
+	<entry key="setup.note.mixedEntry">The car also pushes deeper into the entry, so this is a turn-in that is too abrupt rather than a setup that is wrong at one end: the snap comes at the first turn of the wheel while still hard on the brakes. Release the brake more gradually as you turn in first. Brake balance and the braking diff are left alone, because moving either would only swap the snap for more push or the other way round.</entry>
+	<entry key="units.m">m</entry>
+	<entry key="units.s">s</entry>
+	<entry key="units.kmh">km/h</entry>
 	<entry key="setup.or">or</entry>
 	<entry key="setup.balanceTitle">Balance by corner phase</entry>
 	<entry key="setup.balanceHint">Steering used against what the corner needs, 100% = neutral. Above: understeer, below: oversteer.</entry>
@@ -541,7 +550,7 @@
 	<entry key="setup.model.weight">Weight {0} kg, {1}% on the front.</entry>
 	<entry key="setup.model.aero">Downforce at 200 km/h: {0} kg, {1}% on the front.</entry>
 	<entry key="setup.model.lltd">Lateral load transfer: {0}% on the front axle.</entry>
-	<entry key="setup.model.slipGradient">Understeer gradient from slip angles: {0}°/G.</entry>
+	<entry key="setup.model.slipGradient">Understeer gradient from the tyre slip angles (α_f − α_r): {0}°/G.</entry>
 	<entry key="setup.model.tyreTitle">Tyre curves (Magic Formula fit)</entry>
 	<entry key="setup.model.tyre.front">Front</entry>
 	<entry key="setup.model.tyre.rear">Rear</entry>

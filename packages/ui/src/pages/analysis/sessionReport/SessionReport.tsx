@@ -9,6 +9,7 @@ import ReportDetailsForm from './ReportDetailsForm';
 import SetupAdviceList, { changeText } from 'src/pages/setup/common/SetupAdviceList';
 
 import useTranslation from '~@engines/translations/useTranslation';
+import { sheetName } from 'src/pages/setup/common/setupFunctions';
 import { useTelemetryMeta } from 'src/modules/telemetry/useTelemetry';
 import useSetupEvidence from 'src/modules/carSetup/useSetupEvidence';
 import { useActiveSetup } from 'src/modules/carSetup/setupSheets';
@@ -440,7 +441,9 @@ const SessionReport: FC = () => {
 				<Panel
 					title={t('report.setupTitle')}
 					subtitle={
-						setup ? t('setup.adviceFor', setup.name) : t('setup.adviceWithoutSheet')
+						setup
+							? t('setup.adviceFor', sheetName(t, setup.name))
+							: t('setup.adviceWithoutSheet')
 					}
 				>
 					{report.setupFrames === 0 ? (

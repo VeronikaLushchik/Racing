@@ -8,6 +8,7 @@ import PrintChart from './PrintChart';
 
 import themeContext, { TThemeContext } from '~@ui/common/themeContext';
 import useTranslation from '~@engines/translations/useTranslation';
+import { sheetName } from 'src/pages/setup/common/setupFunctions';
 import { useTelemetryMeta } from 'src/modules/telemetry/useTelemetry';
 import useSetupEvidence from 'src/modules/carSetup/useSetupEvidence';
 import { useActiveSetup } from 'src/modules/carSetup/setupSheets';
@@ -409,7 +410,10 @@ const PrintReport: FC<PrintReportProps> = props => {
 				{report.corners.length === 0 ? (
 					<p className={classes.text}>{t('report.needTwoLaps')}</p>
 				) : (
-					<table className={classes.table}>
+					<table
+						className={classes.table}
+						data-is-compact="true"
+					>
 						<thead>
 							<tr>
 								<th>{t('ghost.corner')}</th>
@@ -426,19 +430,27 @@ const PrintReport: FC<PrintReportProps> = props => {
 							{report.corners.map(corner => (
 								<tr key={corner.number}>
 									<td>T{corner.number}</td>
-									<td>{corner.distance.toFixed(0)} m</td>
+									<td>
+										{corner.distance.toFixed(0)} {t('units.m')}
+									</td>
 									<td>{t('analysis.lapShort', corner.bestLap)}</td>
-									<td>{corner.bestLapLossS.toFixed(2)} s</td>
-									<td>{corner.meanLossS.toFixed(2)} s</td>
+									<td>
+										{corner.bestLapLossS.toFixed(2)} {t('units.s')}
+									</td>
+									<td>
+										{corner.meanLossS.toFixed(2)} {t('units.s')}
+									</td>
 									<td>
 										{corner.bestApexKmh.toFixed(0)} /{' '}
-										{corner.meanApexKmh.toFixed(0)}
+										{corner.meanApexKmh.toFixed(0)} {t('units.kmh')}
 									</td>
-									<td>±{corner.apexSpreadKmh.toFixed(1)}</td>
+									<td>
+										±{corner.apexSpreadKmh.toFixed(1)} {t('units.kmh')}
+									</td>
 									<td>
 										{corner.brakeSpreadM === null
 											? t('report.flat')
-											: `±${corner.brakeSpreadM.toFixed(0)} m`}
+											: `±${corner.brakeSpreadM.toFixed(0)} ${t('units.m')}`}
 									</td>
 								</tr>
 							))}
@@ -536,10 +548,13 @@ const PrintReport: FC<PrintReportProps> = props => {
 						</tr>
 					</tbody>
 				</table>
+				<p className={classes.muted}>{t('print.gradientNote')}</p>
 
 				<h3>{t('print.adviceTitle')}</h3>
 				<p className={classes.muted}>
-					{setup ? t('setup.adviceFor', setup.name) : t('print.setupNoSheet')}
+					{setup && setupRows.length > 0
+						? t('setup.adviceFor', sheetName(t, setup.name))
+						: t('print.setupNoSheet')}
 				</p>
 				{report.setupFrames === 0 ? (
 					<p className={classes.text}>{t('report.setupNoFrames')}</p>
@@ -555,6 +570,7 @@ const PrintReport: FC<PrintReportProps> = props => {
 					dynamics={evidence.dynamics}
 					aids={evidence.aids}
 					hasYawRate={!!session?.capabilities.hasYawRate}
+					steeringGradientDegPerG={gradient?.degPerG ?? null}
 				/>
 			</section>
 
@@ -566,7 +582,7 @@ const PrintReport: FC<PrintReportProps> = props => {
 					<table className={classes.table}>
 						<thead>
 							<tr>
-								<th>{setup.name}</th>
+								<th>{sheetName(t, setup.name)}</th>
 								<th>{t('setup.front')}</th>
 								<th>{t('setup.rear')}</th>
 							</tr>
