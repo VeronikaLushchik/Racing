@@ -2,7 +2,12 @@ import type { EChartsCoreOption } from 'echarts/core';
 
 import { deltaRate, squareBounds, symmetricRange } from '~@engines/racingMath/trackMapModel';
 
-import { LEGEND_HEIGHT_PX, MAP_MARGIN_PX, TTrackChannel } from './trackMapConstants';
+import {
+	LEGEND_HEIGHT_PX,
+	MAP_MARGIN_PX,
+	RIGHT_EDGE_SHARE,
+	TTrackChannel,
+} from './trackMapConstants';
 
 import { TCorner } from '~@engines/racingMath/ghostLapModel';
 import {
@@ -340,7 +345,18 @@ export const buildTrackMapOption = (
 					formatter: (param: { value: number[]; dataIndex: number }) =>
 						`T${corners[param.dataIndex].number} · ${param.value[2].toFixed(0)}`,
 				},
-				data: corners.map(corner => [x[corner.index], z[corner.index], corner.minSpeed]),
+				// Labels sit right of the apex, or left of it near the right edge so they stay on
+				// the page; labels that would cover each other are moved apart.
+				data: corners.map(corner => {
+					const apexX = x[corner.index];
+					const nearRight =
+						apexX > bounds.xMax - (bounds.xMax - bounds.xMin) * RIGHT_EDGE_SHARE;
+					return {
+						value: [apexX, z[corner.index], corner.minSpeed],
+						label: { position: nearRight ? 'left' : 'right' },
+					};
+				}),
+				labelLayout: { moveOverlap: 'shiftY' },
 				z: 3,
 			},
 			{
@@ -350,9 +366,10 @@ export const buildTrackMapOption = (
 				symbolSize: [4, 14],
 				silent: true,
 				itemStyle: { color: theme['--sector-purple'] },
+				// Above the mark: corner labels take its sides.
 				label: {
 					...label,
-					position: 'left',
+					position: 'top',
 					color: theme['--sector-purple'],
 					formatter: (param: { dataIndex: number }) =>
 						`S${sectors[param.dataIndex].sector}`,

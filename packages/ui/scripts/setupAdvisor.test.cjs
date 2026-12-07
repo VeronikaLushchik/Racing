@@ -7,6 +7,7 @@ const {
 	balanceState,
 	suggestChange,
 	cornerPhase,
+	resolveClashes,
 } = require('../.test-dist/ui/src/engines/racingMath/setupAdvisorModel');
 
 const G = 9.81;
@@ -302,4 +303,32 @@ test('samples on a steep bank stay out of the balance', () => {
 		collector.push(frame({ speed: 120, gLat: 1.2, gain: 1.5, roadBank: 8 }));
 	}
 	assert.equal(collector.summary().balance.mid.samples, 0);
+});
+
+test('resolveClashes: a snapping rear keeps the brakes forward, the entry push yields', () => {
+	const change = (field, direction) => ({ field, direction, from: null, to: null });
+	const snap = {
+		id: 'entrySnap',
+		strength: 1.5,
+		confidence: 'high',
+		changes: [change('lsdBraking', 1), change('brakeBalance', -1), change('extensionR', -1)],
+	};
+	const push = {
+		id: 'entryUndersteer',
+		strength: 3,
+		confidence: 'high',
+		changes: [change('brakeBalance', 1), change('arbF', -1), change('lsdBraking', -1)],
+	};
+	const [pushOut, snapOut] = resolveClashes([push, snap]);
+	assert.deepStrictEqual(
+		snapOut.changes.map(c => c.field),
+		['lsdBraking', 'brakeBalance', 'extensionR'],
+	);
+	assert.strictEqual(snapOut.yieldsTo, undefined);
+	assert.deepStrictEqual(
+		pushOut.changes.map(c => c.field),
+		['arbF'],
+	);
+	assert.strictEqual(pushOut.yieldsTo, 'entrySnap');
+	assert.strictEqual(pushOut.confidence, 'medium');
 });

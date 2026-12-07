@@ -117,6 +117,26 @@
 	}
 }
 
+.coach {
+	margin: 0 0 22px;
+	padding: 10px 14px;
+
+	border-left: 3px solid $stroke_active;
+	background: $surface_secondary;
+	break-inside: avoid-page;
+
+	h2 {
+		margin-top: 0;
+	}
+}
+
+.coach_text {
+	margin: 0;
+
+	font-size: 13px;
+	line-height: 1.55;
+}
+
 .text,
 .list li {
 	margin: 4px 0;

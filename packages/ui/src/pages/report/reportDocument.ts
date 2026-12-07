@@ -18,6 +18,15 @@ const collectStyles = (): string =>
 		})
 		.join('\n');
 
+/**
+ * The report's fonts with their Cyrillic and Greek glyphs (β, μ, α), so the PDF looks the same
+ * on any machine instead of falling back to a system font that may miss some of them. The
+ * relay lets the PDF page load these two hosts and nothing else; offline, the system fonts
+ * are used.
+ */
+const REPORT_FONTS =
+	'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=block';
+
 const escapeHtml = (text: string): string =>
 	text.replace(/[&<>"']/g, char => `&#${char.charCodeAt(0)};`);
 
@@ -46,6 +55,7 @@ export const buildReportDocument = (
 <head>
 <meta charset="utf-8" />
 <title>${escapeHtml(title)}</title>
+<link rel="stylesheet" href="${REPORT_FONTS}" />
 <style>${collectStyles()}</style>
 <style>html, body { margin: 0; background: #ffffff; }</style>
 </head>

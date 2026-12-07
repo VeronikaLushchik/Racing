@@ -35,6 +35,7 @@
 		"src/engines/racingMath/trailBrakingModel.ts",
 		"src/engines/racingMath/gearShiftModel.ts",
 		"src/engines/racingMath/tyreChoiceModel.ts",
+		"src/engines/racingMath/coachSummaryModel.ts",
 		"src/modules/chart/overlayFunctions.ts",
 		"src/pages/analyst/analystFunctions.ts"
 	]

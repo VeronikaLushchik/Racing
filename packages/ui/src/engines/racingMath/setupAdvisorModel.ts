@@ -734,6 +734,11 @@ export interface TSetupAdvice {
 	value: number;
 	/** First change to try; the rest are alternatives. Try one at a time. */
 	changes: TSetupChange[];
+	/**
+	 * A stronger or stability finding that wanted the opposite change: the changes that would
+	 * undo its fix are left out here.
+	 */
+	yieldsTo?: TSetupAdviceId;
 }
 
 export interface TAdviceContext {
@@ -903,6 +908,71 @@ const confidenceOf = (strength: number, samples: number, minSamples: number): TC
 	if (samples < minSamples * 2 || strength < 1.3) return 'low';
 	if (samples >= minSamples * 5 && strength >= 2) return 'high';
 	return 'medium';
+};
+
+/**
+ * Findings where the car is unstable. A loose rear is fixed before a push: when one of these
+ * and another finding want opposite changes to the same setting, this one keeps it.
+ */
+const STABILITY_FIRST: TSetupAdviceId[] = [
+	'entrySnap',
+	'exitSnap',
+	'entryOversteer',
+	'midOversteer',
+	'exitOversteer',
+	'highSpeedOversteer',
+	'rearLocking',
+	'stabilityWorking',
+];
+
+const LOWER_CONFIDENCE: Record<TConfidence, TConfidence> = {
+	high: 'medium',
+	medium: 'low',
+	low: 'low',
+};
+
+/**
+ * Two findings can want opposite changes: the rear snapping on entry wants the brakes toward
+ * the front, a push on entry wants them toward the rear. Both at once usually means the driver
+ * turns in too early or too much on a light rear, so the push is the line, not the car. The
+ * stability finding (else the stronger one) keeps its changes; the other loses the clashing
+ * ones, names the finding it yields to and drops a confidence level.
+ */
+export const resolveClashes = <
+	T extends Pick<TSetupAdvice, 'id' | 'changes' | 'confidence' | 'yieldsTo'> & {
+		strength: number;
+	},
+>(
+	items: T[],
+): T[] => {
+	const rank = (item: T) => (STABILITY_FIRST.includes(item.id) ? 0 : 1);
+	const ordered = [...items].sort((a, b) => rank(a) - rank(b) || b.strength - a.strength);
+	const owners = new Map<TSetupField, { direction: 1 | -1; id: TSetupAdviceId }>();
+	const resolved = new Map<T, T>();
+	ordered.forEach(item => {
+		let yieldsTo: TSetupAdviceId | undefined;
+		const changes = item.changes.filter(change => {
+			const owner = owners.get(change.field);
+			if (owner && owner.direction !== change.direction) {
+				yieldsTo ??= owner.id;
+				return false;
+			}
+			if (!owner) owners.set(change.field, { direction: change.direction, id: item.id });
+			return true;
+		});
+		resolved.set(
+			item,
+			yieldsTo
+				? {
+						...item,
+						changes,
+						yieldsTo,
+						confidence: LOWER_CONFIDENCE[item.confidence],
+					}
+				: item,
+		);
+	});
+	return items.map(item => resolved.get(item) as T);
 };
 
 /**
@@ -1233,7 +1303,7 @@ export const adviseSetup = (
 		}
 	}
 
-	return found
+	return resolveClashes(found)
 		.sort((a, b) => b.strength - a.strength)
 		.map(item => ({
 			id: item.id,
@@ -1241,6 +1311,7 @@ export const adviseSetup = (
 			metric: item.metric,
 			value: item.value,
 			changes: item.changes,
+			...(item.yieldsTo ? { yieldsTo: item.yieldsTo } : {}),
 		}));
 };
 

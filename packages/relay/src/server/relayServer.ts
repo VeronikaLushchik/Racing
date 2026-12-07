@@ -1,7 +1,7 @@
 import http from 'http';
 import { WebSocket, WebSocketServer } from 'ws';
 
-import { TClientMessage, TServerMessage } from '@racing/shared';
+import { TClientMessage, TServerMessage, TTelemetryFrame } from '@racing/shared';
 
 import { listRecordings } from '../pipeline/recorder';
 import { importFiles, listImports } from '../sources/fileImport/fileImport';
@@ -25,16 +25,46 @@ const sendJson = (res: http.ServerResponse, status: number, body: unknown): void
 	res.end(JSON.stringify(body));
 };
 
+/** Bytes a client may have queued before frames to it are dropped. */
+const MAX_CLIENT_BUFFER = 8 * 1024 * 1024;
+/** Longest a frame waits to go out with the next ones, ms: about one screen refresh. */
+const FRAME_BATCH_MS = 16;
+
 export const startRelayServer = (port: number, dataDir: string): http.Server => {
 	const f1Client = new OpenF1Client(dataDir);
 	const clients = new Set<WebSocket>();
-	const broadcast = (message: TServerMessage): void => {
+	const send = (message: TServerMessage): void => {
 		const payload = JSON.stringify(message);
 		clients.forEach(client => {
-			// Drop frames for slow clients instead of queueing them up.
-			if (message.type === 'frame' && client.bufferedAmount > 256 * 1024) return;
+			// Drop frames for slow clients instead of queueing them up. The limit holds a few
+			// seconds of a x16 replay, so a page that stalls for a moment loses nothing.
+			if (message.type === 'frames' && client.bufferedAmount > MAX_CLIENT_BUFFER) return;
 			if (client.readyState === WebSocket.OPEN) client.send(payload);
 		});
+	};
+	// Frames go out in batches: a x16 replay makes about 1000 a second, and one message each
+	// keeps the page so busy that it falls behind and frames have to be dropped.
+	let pending: TTelemetryFrame[] = [];
+	let flushTimer: NodeJS.Timeout | null = null;
+	const flush = (): void => {
+		if (flushTimer) clearTimeout(flushTimer);
+		flushTimer = null;
+		if (pending.length === 0) return;
+		const frames = pending;
+		pending = [];
+		send(
+			frames.length === 1 ? { type: 'frame', frame: frames[0] } : { type: 'frames', frames },
+		);
+	};
+	const broadcast = (message: TServerMessage): void => {
+		if (message.type === 'frame') {
+			pending.push(message.frame);
+			flushTimer ??= setTimeout(flush, FRAME_BATCH_MS);
+			return;
+		}
+		// Everything else (a lap end above all) must follow the frames sent before it.
+		flush();
+		send(message);
 	};
 	const hub = new RelayHub(broadcast, dataDir, f1Client);
 

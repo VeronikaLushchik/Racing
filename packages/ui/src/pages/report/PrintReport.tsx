@@ -13,10 +13,12 @@ import useSetupEvidence from 'src/modules/carSetup/useSetupEvidence';
 import { useActiveSetup } from 'src/modules/carSetup/setupSheets';
 import { useCarProfile } from 'src/modules/carProfile/carProfile';
 import { useWeather } from 'src/modules/weather/manualWeather';
+import { useReportDetails } from 'src/modules/sessionReport/reportDetails';
 import useTyreChoice from 'src/pages/analysis/tyreChoice/useTyreChoice';
 import { planText } from 'src/pages/analysis/tyreChoice/tyreChoiceFunctions';
 import { COMPOUND_KEYS } from 'src/pages/analysis/tyreChoice/tyreChoiceConstants';
 import { buildSessionReport, TImprovement } from '~@engines/racingMath/sessionReportModel';
+import { buildCoachNotes } from '~@engines/racingMath/coachSummaryModel';
 import {
 	balanceState,
 	CORNER_PHASES,
@@ -38,6 +40,7 @@ import {
 	improvementText,
 	improvementTitle,
 } from 'src/pages/analysis/sessionReport/sessionReportFunctions';
+import { coachText } from 'src/pages/analysis/sessionReport/coachFunctions';
 
 import { printTheme } from '~@ui/common/themes';
 import { FINDING_KEYS, PEDAL_ROWS } from 'src/pages/analysis/sessionReport/sessionReportConstants';
@@ -72,6 +75,16 @@ const PrintReport: FC<PrintReportProps> = props => {
 	const { lapRecords, session } = useTelemetryMeta();
 	const evidence = useSetupEvidence();
 	const setup = useActiveSetup();
+	// Only the settings the driver filled in: an empty sheet is no sheet.
+	const setupRows = useMemo(
+		() =>
+			SETUP_GROUPS.flatMap(group => group.rows).filter(row =>
+				[row.front, row.rear].some(
+					field => field && typeof setup?.values[field] === 'number',
+				),
+			),
+		[setup],
+	);
 	const profile = useCarProfile();
 	const weather = useWeather();
 
@@ -90,6 +103,7 @@ const PrintReport: FC<PrintReportProps> = props => {
 			}),
 		[lapRecords, evidence, setup, profile, weather, session],
 	);
+	const coachNotes = useMemo(() => (report ? buildCoachNotes(report) : []), [report]);
 	const best = useMemo(() => findBestRecord(lapRecords), [lapRecords]);
 	const typical = useMemo(() => (best ? medianLap(lapRecords, best) : null), [lapRecords, best]);
 	const corners = useMemo(
@@ -104,7 +118,13 @@ const PrintReport: FC<PrintReportProps> = props => {
 	const createdAt = useMemo(() => new Date(), []);
 	const tyreChoice = useTyreChoice();
 
-	const trackTitle = session?.track ?? session?.title ?? t('print.unknownTrack');
+	const details = useReportDetails(session);
+	const trackTitle = details.track || session?.title || t('print.unknownTrack');
+	// Driver, car and track as the user typed them; the source's own title when none is.
+	const headline = [details.driver, details.car, details.track]
+		.map(value => value.trim())
+		.filter(Boolean)
+		.join(' · ');
 	const fileTitle = `${t('print.title')} · ${trackTitle} · ${createdAt
 		.toISOString()
 		.slice(0, 10)}`;
@@ -191,10 +211,10 @@ const PrintReport: FC<PrintReportProps> = props => {
 			<header className={classes.cover}>
 				<p className={classes.kicker}>{t('print.kicker')}</p>
 				<h1 className={classes.title}>{t('print.title')}</h1>
-				<p className={classes.subtitle}>{session?.title ?? trackTitle}</p>
+				<p className={classes.subtitle}>{headline || session?.title || trackTitle}</p>
 				<p className={classes.muted}>
-					{t('print.generated', createdAt.toLocaleString())} ·{' '}
-					{t(`setup.model.badge.${evidence.dynamics.level}` as TTranslationKey)}
+					{t('print.generated', createdAt.toLocaleString())}
+					{headline && session?.title ? ` · ${session.title}` : ''}
 				</p>
 				<dl className={classes.stats}>
 					{[
@@ -226,6 +246,15 @@ const PrintReport: FC<PrintReportProps> = props => {
 					))}
 				</dl>
 			</header>
+
+			{coachNotes.length > 0 && (
+				<section className={classes.coach}>
+					<h2>{t('coach.title')}</h2>
+					<p className={classes.coach_text}>
+						{coachNotes.map(note => coachText(t, note)).join(' ')}
+					</p>
+				</section>
+			)}
 
 			<section className={classes.section}>
 				<h2>{t('print.section.priorities')}</h2>
@@ -366,7 +395,7 @@ const PrintReport: FC<PrintReportProps> = props => {
 					</p>
 					<PrintChart
 						build={buildTraces}
-						height={380}
+						height={414}
 						ariaLabel={t('print.section.traces')}
 					/>
 				</section>
@@ -531,7 +560,7 @@ const PrintReport: FC<PrintReportProps> = props => {
 
 			<section className={classes.section}>
 				<h2>{t('print.section.setupSheet')}</h2>
-				{!setup ? (
+				{!setup || setupRows.length === 0 ? (
 					<p className={classes.text}>{t('print.setupNoSheet')}</p>
 				) : (
 					<table className={classes.table}>
@@ -543,13 +572,13 @@ const PrintReport: FC<PrintReportProps> = props => {
 							</tr>
 						</thead>
 						<tbody>
-							{SETUP_GROUPS.flatMap(group => group.rows).map(row => {
+							{setupRows.map(row => {
 								const cell = (field: typeof row.front | undefined) => {
 									if (!field) return '';
 									const value = setup.values[field];
 									const unit = SETUP_FIELD_SPECS[field].unit;
-									return value === undefined
-										? '—'
+									return value === undefined || value === null
+										? '–'
 										: `${value}${unit ? ` ${unit}` : ''}`;
 								};
 								return (

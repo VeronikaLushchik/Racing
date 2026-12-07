@@ -5,6 +5,7 @@ import Panel from '~@ui/Panel/Panel';
 import PrintReport from 'src/pages/report/PrintReport';
 import LapTimesChart from './LapTimesChart';
 import TyreChoice from '../tyreChoice/TyreChoice';
+import ReportDetailsForm from './ReportDetailsForm';
 import SetupAdviceList, { changeText } from 'src/pages/setup/common/SetupAdviceList';
 
 import useTranslation from '~@engines/translations/useTranslation';
@@ -15,6 +16,8 @@ import { useCarProfile } from 'src/modules/carProfile/carProfile';
 import { useWeather } from 'src/modules/weather/manualWeather';
 import { buildSessionReport } from '~@engines/racingMath/sessionReportModel';
 import { improvementText, improvementTitle } from './sessionReportFunctions';
+import { coachText } from './coachFunctions';
+import { buildCoachNotes } from '~@engines/racingMath/coachSummaryModel';
 import { formatDelta, formatLapTime } from 'src/services/functions';
 import { ServerStatusError } from 'src/services/serverStatusError';
 
@@ -63,6 +66,8 @@ const SessionReport: FC = () => {
 			}),
 		[lapRecords, evidence, setup, profile, weather, session],
 	);
+
+	const coachNotes = useMemo(() => (report ? buildCoachNotes(report) : []), [report]);
 
 	if (!report) {
 		return (
@@ -154,6 +159,7 @@ const SessionReport: FC = () => {
 					{isExporting ? t('print.pdfLoading') : t('print.button')}
 				</Button>
 			</div>
+			<ReportDetailsForm />
 			{isExporting && (
 				<PrintReport
 					onDone={error => {
@@ -180,6 +186,17 @@ const SessionReport: FC = () => {
 					</div>
 				))}
 			</div>
+
+			{coachNotes.length > 0 && (
+				<Panel
+					title={t('coach.title')}
+					subtitle={t('coach.hint')}
+				>
+					<p className={classes.coach}>
+						{coachNotes.map(note => coachText(t, note)).join(' ')}
+					</p>
+				</Panel>
+			)}
 
 			<div className={classes.row}>
 				<Panel

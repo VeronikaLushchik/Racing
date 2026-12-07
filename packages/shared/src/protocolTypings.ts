@@ -35,6 +35,8 @@ export type TServerMessage =
 	| { type: 'status'; state: TRelayState; source: TSourceKind | null; message: string | null }
 	| { type: 'session'; session: TSessionInfo }
 	| { type: 'frame'; frame: TTelemetryFrame }
+	/** Frames sent together (in order) to keep a fast replay from flooding the page. */
+	| { type: 'frames'; frames: TTelemetryFrame[] }
 	| { type: 'lap'; lap: TLapSummary }
 	| { type: 'field'; entries: TFieldEntry[] }
 	| { type: 'weather'; weather: TWeatherSample }
