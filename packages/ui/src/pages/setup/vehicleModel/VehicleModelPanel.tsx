@@ -17,19 +17,30 @@ interface VehicleModelPanelProps {
 	dynamics: TDynamicsEvidence;
 	aids: TAidEvidence;
 	hasYawRate: boolean;
+	/** The understeer gradient from steering (balance section), ° per G, to compare with. */
+	steeringGradientDegPerG?: number | null;
 }
+
+/** Steering and slip-angle gradients closer than this agree, ° per G. */
+const GRADIENT_AGREE_DEG = 0.5;
 
 const percent = (value: number): number => Math.round(value * 100);
 
 const signed = (value: number): string =>
 	`${value > 0 ? '+' : value < 0 ? '−' : ''}${Math.abs(value).toFixed(2)}`;
 
+/** How the balance at the limit (slip angles) compares with steady cornering (steering). */
+const gradientVerdict = (t: ReturnType<typeof useTranslation>, gap: number): string => {
+	if (Math.abs(gap) < GRADIENT_AGREE_DEG) return t('setup.model.gradientAgree');
+	return t(gap > 0 ? 'setup.model.gradientMoreAtLimit' : 'setup.model.gradientLessAtLimit');
+};
+
 /**
  * What the richer models found: yaw response (dynamic bicycle model), roll and pitch, and the
  * tyre model when the data has slip angles and tyre loads.
  */
 const VehicleModelPanel: FC<VehicleModelPanelProps> = props => {
-	const { dynamics, aids, hasYawRate } = props;
+	const { dynamics, aids, hasYawRate, steeringGradientDegPerG = null } = props;
 
 	const t = useTranslation();
 
@@ -190,11 +201,18 @@ const VehicleModelPanel: FC<VehicleModelPanelProps> = props => {
 				{slipGradientDegPerG !== null && (
 					<p className={classes.text}>
 						{t('setup.model.slipGradient', signed(slipGradientDegPerG))}
+						{steeringGradientDegPerG !== null &&
+							` ${t(
+								'setup.model.gradientCompare',
+								signed(steeringGradientDegPerG),
+								gradientVerdict(t, slipGradientDegPerG - steeringGradientDegPerG),
+							)}`}
 					</p>
 				)}
 
 				{tyres && (tyres.front || tyres.rear) && (
-					<>
+					// One block, so a page break never parts the chart from its legend.
+					<div className={classes.tyres}>
 						<p className={classes.subtitle}>{t('setup.model.tyreTitle')}</p>
 						<TyreCurveChart
 							front={tyres.front}
@@ -223,7 +241,7 @@ const VehicleModelPanel: FC<VehicleModelPanelProps> = props => {
 								) : null;
 							})}
 						</ul>
-					</>
+					</div>
 				)}
 
 				{aidRows.length > 0 && (

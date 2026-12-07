@@ -8,6 +8,7 @@ const {
 	suggestChange,
 	cornerPhase,
 	resolveClashes,
+	separateMixedEntry,
 } = require('../.test-dist/ui/src/engines/racingMath/setupAdvisorModel');
 
 const G = 9.81;
@@ -331,4 +332,34 @@ test('resolveClashes: a snapping rear keeps the brakes forward, the entry push y
 	);
 	assert.strictEqual(pushOut.yieldsTo, 'entrySnap');
 	assert.strictEqual(pushOut.confidence, 'medium');
+});
+
+test('separateMixedEntry: a snap at turn-in with a push deeper in keeps the brakes and diff alone', () => {
+	const change = (field, direction) => ({ field, direction, from: null, to: null });
+	const snap = {
+		id: 'entrySnap',
+		confidence: 'high',
+		changes: [change('lsdBraking', 1), change('brakeBalance', -1), change('extensionR', -1)],
+	};
+	const push = {
+		id: 'entryUndersteer',
+		confidence: 'high',
+		changes: [change('brakeBalance', 1), change('arbF', -1), change('lsdBraking', -1)],
+	};
+	const other = { id: 'exitOversteer', confidence: 'medium', changes: [change('lsdAccel', -1)] };
+	const [snapOut, pushOut, otherOut] = separateMixedEntry([snap, push, other]);
+	assert.deepStrictEqual(
+		snapOut.changes.map(c => c.field),
+		['extensionR'],
+	);
+	assert.strictEqual(snapOut.note, 'mixedEntry');
+	assert.strictEqual(snapOut.confidence, 'medium');
+	assert.deepStrictEqual(
+		pushOut.changes.map(c => c.field),
+		['arbF'],
+	);
+	assert.strictEqual(pushOut.yieldsTo, 'entrySnap');
+	assert.strictEqual(otherOut, other);
+	// Either one alone is left as it is.
+	assert.strictEqual(separateMixedEntry([snap])[0], snap);
 });

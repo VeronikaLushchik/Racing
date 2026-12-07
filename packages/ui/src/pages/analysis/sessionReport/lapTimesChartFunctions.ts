@@ -39,14 +39,19 @@ export const buildLapTimesOption = (
 
 	const axisLine = { lineStyle: { color: theme['--chart-grid'] } };
 	const axisLabel = { color: theme['--text-secondary'], fontSize: 10 };
-	const markLine = (value: number, name: string, color: string) => ({
+	// The label sits on a background so lap points never run through it; the best lap's above
+	// its line and the ideal lap's below, so the two stay apart when they are close.
+	const markLine = (value: number, name: string, color: string, isBelow = false) => ({
 		name,
 		yAxis: value,
 		lineStyle: { color, type: 'dashed', width: 1 },
 		label: {
 			color,
 			fontSize: 10,
-			position: 'insideEndTop',
+			position: isBelow ? 'insideEndBottom' : 'insideEndTop',
+			backgroundColor: theme['--surface-primary'],
+			padding: [1, 4],
+			borderRadius: 3,
 			formatter: `${name} ${formatLapTime(value * 1000)}`,
 		},
 	});
@@ -96,10 +101,11 @@ export const buildLapTimesOption = (
 				markLine: {
 					silent: true,
 					symbol: 'none',
+					z: 10,
 					data: [
 						markLine(best, labels.best, theme['--sector-purple']),
 						...(ideal !== null && best - ideal >= 0.01
-							? [markLine(ideal, labels.ideal, theme['--chart-throttle'])]
+							? [markLine(ideal, labels.ideal, theme['--chart-throttle'], true)]
 							: []),
 					],
 				},

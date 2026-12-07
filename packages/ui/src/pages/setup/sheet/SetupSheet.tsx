@@ -5,6 +5,7 @@ import Field from '~@ui/Field/Field';
 import Panel from '~@ui/Panel/Panel';
 
 import useTranslation from '~@engines/translations/useTranslation';
+import { sheetName } from 'src/pages/setup/common/setupFunctions';
 import { setupSheets, useActiveSetup, useSetupSheets } from 'src/modules/carSetup/setupSheets';
 import { useTelemetryMeta } from 'src/modules/telemetry/useTelemetry';
 
@@ -77,7 +78,7 @@ const SetupSheet: FC = () => {
 										key={sheet.id}
 										value={sheet.id}
 									>
-										{sheet.name}
+										{sheetName(t, sheet.name)}
 									</option>
 								))}
 							</select>

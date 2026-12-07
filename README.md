@@ -77,7 +77,13 @@ it. Replays and the demo race play at up to ×64, F1 races up to ×16.
   balance and gives the characteristic or critical speed. Findings that want opposite changes do
   not contradict each other: a car that both snaps at the rear and pushes on entry keeps the
   brake balance forward (the push is usually turning in too early on a light rear, a line to fix),
-  and in general the stability finding, else the stronger one, keeps the setting.
+  and in general the stability finding, else the stronger one, keeps the setting. When the rear
+  snaps at turn-in while the car pushes deeper into the entry, that is read as a turn-in that is
+  too abrupt: brake balance and the braking diff are left out of both findings (either would swap
+  one problem for the other) and the advice points at releasing the brake more gradually.
+  The understeer gradient is shown twice on purpose: from the steering (whole car, steady corners
+  without pedals) and, with full data, from the tyre slip angles (tyres only, closer to the limit);
+  the vehicle model says which way they differ.
 - **Vehicle model:** the richer the data, the richer the model. With steering only it is the bicycle
   model above; with a yaw rate it adds the yaw response time (how long the car takes to follow the
   wheel, slow and fast corners) and the rear stepping out on entry or exit (measured from the body slip
@@ -131,7 +137,7 @@ it. Replays and the demo race play at up to ×64, F1 races up to ×16.
   installed on the computer; a failed export shows the relay's reason under the button. The PDF
   loads Inter and JetBrains Mono from Google Fonts (the only hosts the PDF page may reach), so
   Cyrillic and Greek letters (β, μ, α) print the same on every machine. Setup rows left empty are
-  not printed. Example: [docs/session-report-example.pdf](docs/session-report-example.pdf).
+  not printed; the corners table carries its units (m, s, km/h) and never wraps a value. Example: [docs/session-report-example.pdf](docs/session-report-example.pdf).
 - **Lap by lap:** per-lap numbers (top/min/avg speed, gear changes, max and average cornering G,
   fuel used, tyre temps) and a corner × lap matrix of time lost.
 - **Braking and trail braking:** for every braked corner of the best lap: where the brake comes off

@@ -739,6 +739,11 @@ export interface TSetupAdvice {
 	 * undo its fix are left out here.
 	 */
 	yieldsTo?: TSetupAdviceId;
+	/**
+	 * 'mixedEntry': the rear snaps at turn-in while the car pushes deeper into the entry, so the
+	 * changes that trade one for the other are left out (see `separateMixedEntry`).
+	 */
+	note?: 'mixedEntry';
 }
 
 export interface TAdviceContext {
@@ -929,6 +934,38 @@ const LOWER_CONFIDENCE: Record<TConfidence, TConfidence> = {
 	high: 'medium',
 	medium: 'low',
 	low: 'low',
+};
+
+/** Settings that trade a stable turn-in for a sharp one: whatever helps one hurts the other. */
+const ENTRY_TRADE_OFF: TSetupField[] = ['brakeBalance', 'lsdBraking'];
+
+/**
+ * The rear snapping on entry and the car pushing on entry are measured on different samples:
+ * the snap at the first turn of the wheel, still hard on the brakes, the push deeper into the
+ * entry. Both at once is a turn-in that is too abrupt rather than a car that is wrong at either
+ * end, and the settings that move the entry balance (brake balance, braking diff) would only
+ * swap one problem for the other. Both findings lose those changes and a confidence level; the
+ * snap keeps what calms the rear without dulling the front, and the push names the snap.
+ */
+export const separateMixedEntry = <
+	T extends Pick<TSetupAdvice, 'id' | 'changes' | 'confidence' | 'yieldsTo' | 'note'>,
+>(
+	items: T[],
+): T[] => {
+	const hasSnap = items.some(item => item.id === 'entrySnap');
+	const hasPush = items.some(item => item.id === 'entryUndersteer');
+	if (!hasSnap || !hasPush) return items;
+	return items.map(item => {
+		if (item.id !== 'entrySnap' && item.id !== 'entryUndersteer') return item;
+		return {
+			...item,
+			changes: item.changes.filter(change => !ENTRY_TRADE_OFF.includes(change.field)),
+			confidence: LOWER_CONFIDENCE[item.confidence],
+			...(item.id === 'entrySnap'
+				? { note: 'mixedEntry' as const }
+				: { yieldsTo: 'entrySnap' as const }),
+		};
+	});
 };
 
 /**
@@ -1303,7 +1340,7 @@ export const adviseSetup = (
 		}
 	}
 
-	return resolveClashes(found)
+	return resolveClashes(separateMixedEntry(found))
 		.sort((a, b) => b.strength - a.strength)
 		.map(item => ({
 			id: item.id,
@@ -1312,6 +1349,7 @@ export const adviseSetup = (
 			value: item.value,
 			changes: item.changes,
 			...(item.yieldsTo ? { yieldsTo: item.yieldsTo } : {}),
+			...(item.note ? { note: item.note } : {}),
 		}));
 };
 

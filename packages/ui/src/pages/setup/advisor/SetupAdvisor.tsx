@@ -7,6 +7,7 @@ import SetupAdviceList from '../common/SetupAdviceList';
 import VehicleModelPanel from '../vehicleModel/VehicleModelPanel';
 
 import useTranslation from '~@engines/translations/useTranslation';
+import { sheetName } from 'src/pages/setup/common/setupFunctions';
 import { useTelemetryMeta, useTelemetryStore } from 'src/modules/telemetry/useTelemetry';
 import { useCarProfile } from 'src/modules/carProfile/carProfile';
 import { useActiveSetup } from 'src/modules/carSetup/setupSheets';
@@ -151,12 +152,15 @@ const SetupAdvisor: FC = () => {
 						dynamics={evidence.dynamics}
 						aids={evidence.aids}
 						hasYawRate={!!capabilities?.hasYawRate}
+						steeringGradientDegPerG={gradient?.degPerG ?? null}
 					/>
 
 					<Panel
 						title={t('setup.adviceTitle')}
 						subtitle={
-							setup ? t('setup.adviceFor', setup.name) : t('setup.adviceWithoutSheet')
+							setup
+								? t('setup.adviceFor', sheetName(t, setup.name))
+								: t('setup.adviceWithoutSheet')
 						}
 						actions={<CarProfileToggle />}
 					>
