@@ -37,11 +37,15 @@ export const buildTraceOption = (
 	const points = (record: TLapRecord, values: Float32Array, scale = 1) =>
 		Array.from(values, (value, i) => [distanceOf(record, i), value * scale]);
 	const maxDistance = best.distance[best.distance.length - 1] ?? 0;
+	// Room above the speed grid for the corner labels, and on the right for the last distance.
 	const grids = [
-		{ top: 12, height: 150 },
-		{ top: 190, height: 70 },
-		{ top: 288, height: 70 },
-	].map(grid => ({ left: 48, right: 12, ...grid }));
+		{ top: 30, height: 150 },
+		{ top: 208, height: 70 },
+		{ top: 306, height: 70 },
+	].map(grid => ({ left: 48, right: 24, ...grid }));
+	// Corners closer than this share of the lap get their labels on two rows.
+	const crowded = maxDistance * 0.04;
+	const raised: boolean[] = [];
 	const xAxis = grids.map((_, index) => ({
 		type: 'value',
 		gridIndex: index,
@@ -88,11 +92,26 @@ export const buildTraceOption = (
 				silent: true,
 				symbol: 'none',
 				lineStyle: { color: theme['--text-disabled'], type: 'dotted', width: 1 },
-				label: { color: theme['--text-secondary'], fontSize: 9, formatter: '{b}' },
-				data: corners.map(corner => ({
-					name: `T${corner.number}`,
-					xAxis: corner.distance,
-				})),
+				label: {
+					color: theme['--text-secondary'],
+					fontSize: 9,
+					formatter: '{b}',
+					position: 'end',
+					distance: 3,
+				},
+				data: corners.map((corner, i) => {
+					// Raise a label that would touch the one before it, unless that one is raised.
+					const isCrowded =
+						i > 0 &&
+						!raised[i - 1] &&
+						corner.distance - corners[i - 1].distance < crowded;
+					raised.push(isCrowded);
+					return {
+						name: `T${corner.number}`,
+						xAxis: corner.distance,
+						label: { distance: isCrowded ? 14 : 3 },
+					};
+				}),
 			},
 		},
 		line(

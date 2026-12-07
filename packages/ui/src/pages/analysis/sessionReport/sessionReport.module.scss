@@ -16,6 +16,12 @@
 	gap: 8px;
 }
 
+.details {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+	gap: 12px 16px;
+}
+
 .status {
 	margin: 0;
 
@@ -130,6 +136,14 @@
 		content: counter(improvement) '. ';
 		color: $text_secondary;
 	}
+}
+
+.coach {
+	max-width: 900px;
+	margin: 0;
+
+	color: $text_primary;
+	@extend %font-body-md;
 }
 
 .text {

@@ -12,6 +12,13 @@ export const LAP_GRID_STEP_M = 2;
 const MIN_SAMPLE_GAP_M = 0.25;
 /** A lap whose first sample is further than this from the line was joined mid-lap, m. */
 const MAX_START_GAP_M = 50;
+/**
+ * Frames missing for longer than this, ms, make the lap unusable: the resampling would draw a
+ * straight line through the hole and invent apex speeds, brake points and time deltas. It happens
+ * when the page falls behind a fast replay and the relay drops frames; OpenF1's ~4 Hz stays well
+ * inside it.
+ */
+export const MAX_FRAME_GAP_MS = 1500;
 
 /** Collects the frames of one lap and turns them into a `TLapRecord` when the lap ends. */
 export class LapRecorder {
@@ -25,6 +32,8 @@ export class LapRecorder {
 	private tyreWearEnd: TWheelTuple<number> | null = null;
 	private fuelStart: number | null = null;
 	private fuelEnd: number | null = null;
+	private lastFrameMs: number | null = null;
+	private hasGap = false;
 
 	constructor(readonly lap: number) {}
 
@@ -37,6 +46,10 @@ export class LapRecorder {
 			this.fuelStart = frame.fuel;
 		}
 		this.fuelEnd = frame.fuel;
+		if (this.lastFrameMs !== null && frame.lapTimeMs - this.lastFrameMs > MAX_FRAME_GAP_MS) {
+			this.hasGap = true;
+		}
+		this.lastFrameMs = frame.lapTimeMs;
 		this.tyreWearEnd = frame.tyreWear;
 		if (frame.tyreTemps) {
 			this.tyreTempSum ??= [0, 0, 0, 0];
@@ -73,6 +86,10 @@ export class LapRecorder {
 			return null;
 		}
 		const last = this.distance.length - 1;
+		// A hole in the frames (or a missing end of the lap) would be filled with invented data.
+		if (this.hasGap || summary.lapTimeMs - this.raw.timeMs[last] > MAX_FRAME_GAP_MS) {
+			return null;
+		}
 		const scale = lapDistanceScale(
 			{
 				lastDistance: this.distance[last],

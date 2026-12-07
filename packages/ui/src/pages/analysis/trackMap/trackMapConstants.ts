@@ -24,3 +24,6 @@ export const LINE_MODE_KEYS: Record<TLineMode, TTranslationKey> = {
 	best: 'trackMap.lines.best',
 	all: 'trackMap.lines.all',
 };
+
+/** Apexes in this share of the map's width on the right get their label on the left. */
+export const RIGHT_EDGE_SHARE = 0.2;

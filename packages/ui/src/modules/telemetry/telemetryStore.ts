@@ -31,6 +31,8 @@ const BUFFER_HZ = 60;
 const MAX_LAP_RECORDS = 80;
 /** About two hours of OpenF1 readings (one a minute), or 40 minutes of the demo. */
 const MAX_WEATHER_SAMPLES = 120;
+/** Shortest time between two meta notifications, ms. */
+const META_NOTIFY_MS = 200;
 
 export type TConnectionState = 'connecting' | 'open' | 'closed';
 
@@ -98,6 +100,8 @@ export class TelemetryStore {
 	private previousTrace: LapTrace | null = null;
 	private referenceTrace: LapTrace | null = null;
 	private readonly lapRecorders = new Map<number, LapRecorder>();
+	private notifyTimer: ReturnType<typeof setTimeout> | null = null;
+	private lastNotifyAt = 0;
 
 	getMeta = (): TTelemetryMeta => this.meta;
 
@@ -138,6 +142,9 @@ export class TelemetryStore {
 				break;
 			case 'frame':
 				this.handleFrame(message.frame);
+				break;
+			case 'frames':
+				message.frames.forEach(frame => this.handleFrame(frame));
 				break;
 			case 'lap':
 				this.handleLap(message.lap);
@@ -313,6 +320,15 @@ export class TelemetryStore {
 
 	private updateMeta(patch: Partial<TTelemetryMeta>): void {
 		this.meta = { ...this.meta, ...patch };
-		this.metaListeners.forEach(listener => listener());
+		// A fast replay changes meta (field, weather, laps) dozens of times a second, and every
+		// change re-renders the analysis. Listeners hear about them at most every
+		// META_NOTIFY_MS, always with the latest meta.
+		if (this.notifyTimer !== null) return;
+		const wait = Math.max(0, this.lastNotifyAt + META_NOTIFY_MS - Date.now());
+		this.notifyTimer = setTimeout(() => {
+			this.notifyTimer = null;
+			this.lastNotifyAt = Date.now();
+			this.metaListeners.forEach(listener => listener());
+		}, wait);
 	}
 }

@@ -74,7 +74,10 @@ it. Replays and the demo race play at up to ×64, F1 races up to ×16.
   tyre pressure against the window of the car class, each turned into one
   setup change to try, with alternatives and a confidence level. An understeer gradient (°/G) fitted
   with the bicycle model, separately for slow and fast corners, tells mechanical balance from aero
-  balance and gives the characteristic or critical speed.
+  balance and gives the characteristic or critical speed. Findings that want opposite changes do
+  not contradict each other: a car that both snaps at the rear and pushes on entry keeps the
+  brake balance forward (the push is usually turning in too early on a light rear, a line to fix),
+  and in general the stability finding, else the stronger one, keeps the setting.
 - **Vehicle model:** the richer the data, the richer the model. With steering only it is the bicycle
   model above; with a yaw rate it adds the yaw response time (how long the car takes to follow the
   wheel, slow and fast corners) and the rear stepping out on entry or exit (measured from the body slip
@@ -108,6 +111,12 @@ it. Replays and the demo race play at up to ×64, F1 races up to ×16.
   other sources they are estimated from the highest revs and only the early-shift and gear findings
   are given.
   A banner offers the report as soon as a session ends.
+- **Engineer's comment:** three or four plain sentences at the top of the debrief and on the first
+  page of the PDF: the biggest lever (a corner and what the fastest pass did there, or consistency),
+  the next one, a driving habit (brake markers, brake release, overdriving the entry), the first
+  setup change to try and how the pace moved over the session.
+- **Driver, car and track:** typed on the debrief per session (the last driver name is reused) and
+  printed in the PDF header, e.g. "Driver · Porsche 911 GT3 R · Spa-Francorchamps".
 - **Tyre choice:** which compounds and how many stops for a race of N laps (the race length from the
   source, editable). Pace on fresh tyres, loss per lap of tyre age and tyre life (laps to the wear
   limit) are measured for every compound driven; the others are estimated from it. Every plan with
@@ -119,7 +128,10 @@ it. Replays and the demo race play at up to ×64, F1 races up to ×16.
   track and lines, trail braking, balance and setup advice, vehicle model, setup sheet, conditions,
   method, tyre choice). The report is laid out off screen and the relay prints it with Puppeteer; the
   button just downloads the file. If Puppeteer's own Chrome is missing, the relay uses the Chrome
-  installed on the computer; a failed export shows the relay's reason under the button. Example: [docs/session-report-example.pdf](docs/session-report-example.pdf).
+  installed on the computer; a failed export shows the relay's reason under the button. The PDF
+  loads Inter and JetBrains Mono from Google Fonts (the only hosts the PDF page may reach), so
+  Cyrillic and Greek letters (β, μ, α) print the same on every machine. Setup rows left empty are
+  not printed. Example: [docs/session-report-example.pdf](docs/session-report-example.pdf).
 - **Lap by lap:** per-lap numbers (top/min/avg speed, gear changes, max and average cornering G,
   fuel used, tyre temps) and a corner × lap matrix of time lost.
 - **Braking and trail braking:** for every braked corner of the best lap: where the brake comes off
@@ -365,7 +377,11 @@ Key places:
 - `relay/src/sources/fileImport/` — uploads: CSV reader (`csvFile`), recorder files (`rtlgFile`), and
   `importedSession`, which turns any table of channels into laps, pit laps and frames.
 - `ui/src/modules/telemetry/telemetryStore.ts` — frames go into a typed-array ring buffer; charts read
-  it on their own timer, React subscribes only to throttled values.
+  it on their own timer, React subscribes only to throttled values (meta changes reach React at most
+  every 200 ms). The relay sends frames in batches of about one screen refresh and drops frames only
+  for a page more than 8 MB behind; a lap with a hole of more than 1.5 s in its frames is not
+  analysed, because resampling would invent the missing part (apex speeds, brake points, the ideal
+  lap). A fast replay (×16) no longer loses laps this way.
 - `ui/src/engines/racingMath/` — all the maths, as pure functions: delta, distance resampling, lap
   quality, ghost lap and corners, track map, tyre degradation (Kalman filter), pit window, pit stop
   simulation (Monte Carlo), weather, setup advisor, vehicle dynamics (yaw response, roll and pitch,
