@@ -2,9 +2,15 @@
 
 [Українська версія](project-guide.uk.md)
 
-This guide explains the whole project: how data moves, every model, every formula, every
-constant, and **why** each choice was made. Each section ends with the questions an interviewer
-is likely to ask and short answers.
+This guide explains the whole project and **why each choice was made**, on both sides of it:
+- **racing**: what each concept means (grip, balance, slip, trail braking, degradation, undercut…),
+  why it matters for lap time, and how the app measures it;
+- **development**: why each technology, pattern and number was chosen, and what was considered
+  instead.
+
+Section 2 is a racing primer for readers who do not race. Sections 3–5 are the software. Sections
+6–12 go through every model with its formulas and constants. Sections 13–16 are trade-offs,
+testing, limits and short answers to likely interview questions.
 
 File paths point to the code, so every number here can be checked. Constants are quoted as they
 are in the code at the time of writing.
@@ -14,17 +20,21 @@ are in the code at the time of writing.
 ## Contents
 
 1. [Pitch](#1-pitch)
-2. [Architecture](#2-architecture)
-3. [Data sources](#3-data-sources)
-4. [From frames to laps](#4-from-frames-to-laps)
-5. [Lap comparison and driving analysis](#5-lap-comparison-and-driving-analysis)
-6. [Strategy: degradation, pit window, Monte Carlo, tyre choice](#6-strategy)
-7. [Vehicle dynamics and the setup advisor](#7-vehicle-dynamics-and-the-setup-advisor)
-8. [Session report and PDF](#8-session-report-and-pdf)
-9. [Car profiles](#9-car-profiles)
-10. [Engineering decisions and trade-offs](#10-engineering-decisions-and-trade-offs)
-11. [Known limits](#11-known-limits)
-12. [Quick answers](#12-quick-answers)
+2. [Racing basics](#2-racing-basics)
+3. [Architecture](#3-architecture)
+4. [Technology choices](#4-technology-choices)
+5. [How the relay and the UI work inside](#5-how-the-relay-and-the-ui-work-inside)
+6. [Data sources](#6-data-sources)
+7. [From frames to laps](#7-from-frames-to-laps)
+8. [Lap comparison and driving analysis](#8-lap-comparison-and-driving-analysis)
+9. [Strategy](#9-strategy)
+10. [Vehicle dynamics and the setup advisor](#10-vehicle-dynamics-and-the-setup-advisor)
+11. [Session report and PDF](#11-session-report-and-pdf)
+12. [Car profiles](#12-car-profiles)
+13. [Engineering decisions and trade-offs](#13-engineering-decisions-and-trade-offs)
+14. [Testing and how the work was done](#14-testing-and-how-the-work-was-done)
+15. [Known limits](#15-known-limits)
+16. [Quick answers](#16-quick-answers)
 
 ---
 
@@ -49,7 +59,220 @@ the OpenF1 API, imports recorded files, and has a physics-based demo race.
 
 ---
 
-## 2. Architecture
+## 2. Racing basics
+
+Everything the app measures comes from a few ideas of vehicle dynamics and race craft. This
+section explains each one in plain words, says why it matters for lap time, and names the part of
+the app that uses it. If an interviewer is not a racing person, this is the section to use.
+
+### 2.1 Grip and the friction circle
+
+A tyre can give only a limited total force. It can spend that force on braking, on accelerating
+or on turning, but the **sum** (as a vector) cannot exceed the limit:
+
+$$\sqrt{a_x^2 + a_y^2} \le \mu g$$
+
+Drawn on a plot of longitudinal against lateral G, the limit is a circle (in reality closer to an
+ellipse), the **friction circle**. A fast driver stays on the edge of that circle all the time:
+braking hard in a straight line, then trading braking for turning as the car enters the corner,
+then trading turning for acceleration on the way out.
+
+- **Why it matters**: lap time is mostly how much of the circle the driver uses. Points inside the
+  circle are grip left unused.
+- **In the app**: the G-G diagram on the Driver page plots exactly this. The demo physics uses the
+  circle to build its speed profile. The session report uses mean lateral G in corners as "grip
+  used".
+
+### 2.2 Downforce and aero
+
+Wings and the floor push the car down in proportion to $v^2$. More load on the tyres means more
+grip, so a GT3 car can corner much faster at 250 km/h than its grip at 80 km/h would suggest.
+Drag also grows with $v^2$, which limits top speed.
+
+- **Why it matters**: the balance between front and rear downforce changes how the car behaves in
+  fast corners, while springs and anti-roll bars change it at every speed. This is how the setup
+  advisor tells **mechanical** balance from **aero** balance (section 10.1).
+- **In the app**: `AERO_GRIP` in the demo, the aero platform (ride height drop at 200 km/h) in the
+  dynamics model, the slow/fast split of the understeer gradient.
+
+### 2.3 Understeer and oversteer (balance)
+
+- **Understeer**: the front tyres reach their limit first. The car turns less than the driver
+  asks, so the driver adds more steering, and the car "pushes" wide.
+- **Oversteer**: the rear tyres reach their limit first. The car turns more than asked, the rear
+  steps out, and the driver has to counter-steer.
+- **Neutral**: both axles reach the limit together. This is the fastest but hardest to drive.
+
+Balance is different in each **phase** of a corner:
+- **entry** (braking and turning in): weight moves to the front, the rear is light, so the car
+  tends to oversteer;
+- **mid-corner** (steady, coasting or light throttle): the car's natural balance;
+- **exit** (accelerating): weight moves to the rear; a rear-wheel-drive car may oversteer from
+  wheelspin, or understeer because the front is light.
+
+- **Why it matters**: each phase has its own setup fixes. An entry problem is fixed with brake
+  balance and the braking differential; an exit problem with the power differential and traction.
+  Mixing them up makes the car worse.
+- **In the app**: the balance ratio per phase and the understeer gradient (section 10.1).
+
+### 2.4 Slip angle and slip ratio
+
+A rubber tyre does not roll exactly where it points. To produce a side force it has to run at a
+small angle to its direction of travel, the **slip angle** α. Side force grows with α up to a
+peak (about 6–10° for a racing slick) and then falls: past the peak the tyre slides.
+
+In the same way, to brake or accelerate the tyre has to turn a little slower or faster than the
+road, the **slip ratio** $(v_{wheel} - v)/v$. Longitudinal grip peaks at about 5–10 % slip. Much
+beyond that is **locking** (braking) or **wheelspin** (accelerating).
+
+- **Why it matters**: a tyre past its peak gives less grip and overheats. Locking flat-spots a tyre;
+  wheelspin wastes the exit.
+- **In the app**: `SLIP_LIMIT = 6 %` for locking and wheelspin, the Magic Formula fit of slip angle
+  against friction, the rear slip angle for the "rear steps out" finding.
+
+### 2.5 Body slip angle (β)
+
+The angle between where the car points and where it travels. Small and steady in a well-driven
+corner; growing quickly when the rear lets go.
+
+- **In the app**: derived from GT7's orientation quaternion and velocity (section 6.1).
+
+### 2.6 Weight transfer
+
+Braking moves load to the front axle, accelerating to the rear, cornering to the outside wheels.
+The total load is the same; only its distribution changes. Because tyre grip grows less than
+linearly with load, the axle that takes more of the transfer loses grip overall.
+
+- **Why it matters**: setup tools (springs, anti-roll bars, dampers) decide which axle takes more of
+  the lateral transfer. Stiffer front = more transfer at the front = more understeer. That is why
+  the advisor suggests a softer front anti-roll bar for understeer.
+- **In the app**: roll and pitch per G from suspension heights, LLTD (lateral load transfer
+  distribution) from tyre loads.
+
+### 2.7 Racing line, apex, braking point
+
+- **Racing line**: the path that lets the car carry the most speed through a sequence of corners.
+  Usually outside → inside (apex) → outside, which makes the radius as large as possible.
+- **Apex**: the point closest to the inside of the corner. In speed data it is (close to) the
+  **lowest speed** of the corner. This is why the app finds corners as speed minima: it works
+  without track maps or corner lists for any source.
+- **Braking point**: where the driver starts braking. Later braking gains time only if the car
+  still makes the apex speed.
+- **Exit speed**: speed at the end of the corner. It matters most before a long straight, because
+  the gain is carried along the whole straight.
+
+- **In the app**: the ghost lap compares brake point, apex speed, throttle point and exit speed
+  corner by corner (section 8.1). The racing line page shows each lap's lateral position on the
+  road (section 8.4).
+
+### 2.8 Trail braking
+
+Keeping some brake pressure after turning in and easing it off towards the apex. The front tyres
+stay loaded (weight transfer), so the front grips better and the car rotates. The braking zone
+also gets shorter, because braking continues into the corner.
+
+- **Too little**: braking finishes in a straight line, then the car coasts to the apex. Time lost.
+- **Too much or too late**: the front is overloaded, the car cannot rotate, or the light rear snaps.
+- **Abrupt release**: the load jumps from front to rear, and the car becomes unsettled.
+
+- **In the app**: section 8.2.
+
+### 2.9 Coasting and pedal overlap
+
+**Coasting** is time with neither pedal pressed. On a race car it is nearly always time lost: the
+car is neither slowing for the corner nor accelerating. **Overlap** is both pedals at once; outside
+some specific techniques it wastes energy and heats the brakes. The report flags coasting over 6 %
+and overlap over 2 % of the lap.
+
+### 2.10 Tyres: temperature window, pressure, wear, compounds
+
+- **Temperature window**: rubber grips best in a range (GT3 slicks about 80–105 °C). Cold tyres are
+  hard and slide; overheated tyres go greasy and wear quickly.
+- **Pressure**: set cold, it rises as the tyre heats. Too high shrinks the contact patch (less grip);
+  too low lets the tyre flex and overheat. Teams target a **hot** pressure (GT3 ~26.5–28 psi).
+- **Wear**: the tread thins and grip falls. Near the end of its life a tyre can fall off a
+  **cliff**: grip drops quickly instead of gradually.
+- **Compounds**: soft = more grip, faster wear; hard = less grip, longer life. Choosing between them
+  is a trade between pace and the number of stops.
+- **Warm-up**: new tyres from the pits are cold, so the out-lap is slower.
+
+- **In the app**: tyre trends and laps left in the window (section 9.2), compound choice (9.5),
+  pressure advice (10.2), the warm-up loss in every strategy model.
+
+### 2.11 Tyre degradation and fuel effect
+
+Over a stint two things change the lap time in opposite directions:
+- **fuel burns off**: the car gets lighter and faster (about 0.03 s per litre for a GT3);
+- **tyres degrade**: the car gets slower by some tenths per lap.
+
+To measure degradation, the fuel effect is taken out first. Otherwise a car that loses 0.05 s/lap
+to tyres and gains 0.08 s/lap from fuel would look like it is improving.
+
+- **In the app**: fuel correction (9.1) and the Kalman filter (9.2).
+
+### 2.12 Pit stop, pit loss, undercut and overcut
+
+- **Pit loss**: time lost by driving through the pit lane and stopping, compared with staying on
+  track. For GT3 about 22 s.
+- **Undercut**: stopping before the rival. On fresh tyres you lap faster than the rival on worn ones;
+  if you gain more than the gap before they stop, you come out ahead.
+- **Overcut**: staying out longer, when your tyres are still good or the out-lap on new tyres is slow
+  (cold tyres, traffic).
+- **Clear air**: rejoining with space around you. Following a car closely costs downforce (dirty
+  air) and time.
+- **Safety car / VSC**: the field is slowed. A stop under a safety car costs about half the usual
+  loss, because everyone is slow. This is why teams react to safety cars instantly.
+
+- **In the app**: rejoin prediction, undercut gain and probability (9.3), the Monte Carlo (9.4).
+
+### 2.13 Driver aids: ABS, TC, stability control
+
+- **ABS** releases the brake on a wheel that is about to lock.
+- **TC** (traction control) cuts power when the driven wheels spin.
+- **Stability control** (ASM in GT7) brakes single wheels to stop a slide.
+
+They make the car easier but slower when they work often: the stop gets longer, the exit weaker.
+Frequent intervention also **hides** the problem they catch, so the advisor reports the aid
+instead of a lock-up and suggests fixing the car so the aid works less.
+
+### 2.14 Gears and revs
+
+A car accelerates best near the rpm of peak **power**, not peak torque. Shifting too early drops
+the engine below that band; hitting the **rev limiter** wastes time with no power. On the exit of a
+slow corner, a gear too high leaves the engine **lugging** at low rpm. Gearing too short means the
+car hits the limiter in top gear before the end of the longest straight.
+
+- **In the app**: section 8.3. GT7 sends the shift-light rpm and the limiter, so the app knows the
+  intended shift point.
+
+### 2.15 Consistency, ideal lap and the 107 % rule
+
+- **Consistency**: a driver who laps within a tenth every lap is easier to strategise for and
+  usually closer to their potential. The app measures lap time spread, brake point spread and apex
+  speed spread.
+- **Ideal lap**: what the best lap would be if each corner were driven as well as the best time
+  through it in the session. The gap between the best and the ideal lap shows how much is left.
+- **107 % rule**: in F1 a car must qualify within 107 % of pole. The app uses the same ratio to
+  separate race pace from laps spoiled by traffic, mistakes or pit stops.
+
+### 2.16 Setup parameters the advisor talks about
+
+| Setting | What it does | Typical use |
+|---|---|---|
+| Anti-roll bar (front/rear) | Stiffens the axle in roll; that axle takes more lateral load transfer | Softer front or stiffer rear against understeer |
+| Springs | Body control in roll and pitch, aero platform | Stiffer for aero cars; softer for bumpy tracks |
+| Ride height | Lower = more downforce from the floor, but may bottom out | Raise if the floor touches |
+| Dampers (bump/rebound) | How fast load moves between wheels | Firmer front bump for a sharper turn-in |
+| Brake balance | Share of braking on the front axle | Forward against rear snaps on entry; rearward against entry understeer and front locking |
+| Differential (LSD) | Locks the driven wheels together under power or braking | Less power lock against exit understeer; more braking lock for entry stability |
+| Wing angle | Downforce against drag | More rear wing against high-speed oversteer |
+| Camber, toe | Tyre contact in corners, straight-line stability | Not advised: GT7 gives no tyre-zone temperatures |
+| Tyre pressure | Contact patch and tyre temperature | Bring the hot pressure into the window |
+| TC level | How much the traction control cuts | Lower when the car has found traction |
+
+---
+
+## 3. Architecture
 
 ```mermaid
 flowchart LR
@@ -93,9 +316,129 @@ also hides the differences between sources: every source produces the same norma
 
 ---
 
-## 3. Data sources
+## 4. Technology choices
 
-### 3.1 Gran Turismo 7 (PS5 over UDP)
+Every library in the project, why it is there, and what was considered instead. The project rule is
+**no new dependency without the owner's approval**: each one is attack surface, bundle size and
+upgrade work. That is why several small things (Salsa20, the multipart parser, the Kalman filter,
+the normal CDF, the RNG) are written by hand.
+
+### 4.1 Language and build
+
+| Choice | Why | Considered instead |
+|---|---|---|
+| **TypeScript everywhere** (relay, UI, shared types) | One protocol type is checked on both ends; a renamed field breaks the build instead of the dashboard. Strict mode catches `null` channels (a source may not send a channel). | Plain JS (no protocol safety). |
+| **TypeScript 4.9.5, pinned** | Matches the owner's reference project and its tooling; 5.x was proposed and rejected to stay consistent with it. Nothing in the project needs 5.x features. | TS 5.x. |
+| **npm workspaces**: `shared`, `relay`, `ui` | One repo, one install, and `shared` is built first so both sides import the same types. No extra tool to learn. | Separate repos (types drift); Nx/Turborepo (too much for three packages). |
+| **Vite 5** for the UI | Instant dev server with native ES modules, fast HMR, simple config. A small custom plugin imports the XML translations. | Create React App (unmaintained), Webpack (slow, heavy config). |
+| **Node 20+** for the relay | Native `node:test`, stable `fetch` for OpenF1, `zlib` streams, `dgram` for UDP. | Deno/Bun (less common, Puppeteer support). |
+| **Prettier 3 with tabs**, no `@format` pragma | The owner's code style. Formatting is not argued about in review. | ESLint formatting rules. |
+
+### 4.2 Relay
+
+| Choice | Why | Considered instead |
+|---|---|---|
+| **`ws`** for WebSocket | The standard, fast, tiny Node WebSocket library with back-pressure info (`bufferedAmount`). | Socket.IO: adds its own protocol, fallbacks and reconnection we do not need, and a bigger client. |
+| **Plain `http`** server, no framework | Only a handful of endpoints (`/api/imports`, `/api/report/pdf`, status). A framework would add more code than it saves. | Express/Fastify. |
+| **Own multipart parser** (`multipartBody.ts`, ~50 lines) | Uploads are a few files; one function covers it with a 512 MB limit. | multer/busboy (dependencies). |
+| **Own Salsa20** | 80 lines, tested against pycryptodome output, no native build. The key is public, so this is obfuscation, not security. | libsodium bindings. |
+| **NDJSON + gzip** for recordings | One JSON message per line can be streamed, appended and replayed line by line; gzip shrinks it ~10×. The format is the same messages the browser receives, so replay is trivial. | SQLite (dependency), a custom binary format (harder to debug). |
+| **Puppeteer 24.x** for the PDF | The owner asked for it, as in their reference project. Chrome prints the same HTML the app shows, so the report and the PDF never diverge. 25.x needs Node ≥ 22.12, so 24 is pinned. | jsPDF/pdfmake (re-implementing the layout), the browser print dialog (the owner wanted a direct download). |
+
+### 4.3 UI
+
+| Choice | Why | Considered instead |
+|---|---|---|
+| **React 18** | Familiar, `useSyncExternalStore` for an external store, concurrent-safe. | Svelte/Solid (team familiarity). |
+| **External telemetry store + `useSyncExternalStore`** (not Redux, not React state) | 60 frames a second must not go through React. Frames go into a typed-array ring buffer; components subscribe to **throttled** views (timing numbers at 10 Hz, charts and the G-G diagram at 15 Hz; each polls the store and redraws only when its frame version changed). React only re-renders what changed, at the rate a person can read. | Redux (every frame an action, far too slow), Context with state (re-renders the tree 60×/s). |
+| **react-query v3** for HTTP | Caching, loading and error states for the relay's REST calls (imports list, upload, PDF as a mutation). v3 matches the owner's reference project. | Hand-written `useEffect` fetches. |
+| **react-router v5** | Matches the reference project. Routes are generated from one `pagesConfig`. | v6 (different API from the reference). |
+| **ECharts 5** for trace charts | Handles tens of thousands of points with canvas rendering, has zoom, linked tooltips, mark lines; one library for all charts. Approved by the owner. | Recharts (SVG, slows down past a few thousand points), Chart.js (weaker zoom and linking), a hand-written canvas (it was the first version and became too much code). |
+| **Canvas for the G-G diagram** | Thousands of dots redrawn live with fading; a chart library adds nothing here. | ECharts scatter. |
+| **SCSS modules**, `snake_case` classes, `data-is-*` state attributes | Scoped styles with no runtime cost. State in data attributes (`data-is-active`) keeps class names static. This is the owner's style. | CSS-in-JS (runtime cost), Tailwind (different style). |
+| **XML translations** (en, uk) with generated key types | Same format as the reference project. A script generates a TypeScript union of keys, so a missing translation key is a compile error. | i18next JSON (dependency). |
+| **IndexedDB** for laps, **localStorage** for settings | Lap records are typed arrays of several MB: IndexedDB stores them efficiently and asynchronously. Small settings (car profile, setup sheets, track library, report details) fit localStorage. | Server-side storage (the app works offline from the relay). |
+| **`node --test`** + compiled TypeScript | No test framework dependency; tests run against the compiled output, the same code that runs. | Jest/Vitest (dependencies, transform config). |
+
+---
+
+## 5. How the relay and the UI work inside
+
+### 5.1 Relay
+
+- **One active source** (`RelayHub`). Starting a source stops the previous one. Every source
+  implements the same small interface (`start`, `stop`) and writes to the same **sink**
+  (`session`, `frame`, `lap`, `field`, `weather`, `status`). That is the **adapter pattern**: adding
+  a game means writing one source, and nothing downstream changes.
+- **Fan-out**: the hub broadcasts every message to every connected browser, so a tablet next to the
+  wheel and a laptop can watch the same session.
+- **Throttle to 60 Hz** for GT7 and F1 (`MIN_FRAME_GAP_MS = 1000/60 − 2`): the browser gets at
+  most one frame per screen refresh. The 2 ms slack stops a frame that arrives at 16.5 ms from
+  being dropped. The recorder still writes **every** frame before the throttle. Replay and the demo
+  are not throttled: at 64× every frame is needed to build complete lap records, and batching
+  keeps that affordable.
+- **Batching**: frames for each client are collected for up to 16 ms and sent as one `frames`
+  message. Fewer, larger messages mean far less per-message overhead in the browser.
+- **Back-pressure**: before sending, the relay checks the socket's `bufferedAmount`. Over 8 MB, the
+  client is too slow (a background tab), and frames to it are dropped, never queued without limit.
+- **Recording**: live sessions (GT7, demo) are written to `data/sessions/<id>.ndjson.gz` through a
+  gzip stream. The gzip is finalised when the source stops; a file read before that is incomplete.
+- **Replay** reads a recording and plays it back on its own clock, at 1–64×. Because the recording
+  holds exactly the messages the browser saw, replay needs no special code in the UI.
+- **Session messages** describe capabilities (which channels exist, whether it is live, whether a
+  field and weather exist), so the UI hides panels the source cannot fill.
+
+### 5.2 UI data flow
+
+1. `telemetrySocket.ts` keeps a WebSocket open. On a drop it reconnects with **exponential backoff**
+   (500 ms, doubling, capped at 5 s), so a restarted relay is picked up without a reload and a dead
+   one is not hammered.
+2. Every message goes into the **telemetry store** (`telemetryStore.ts`), a plain class outside
+   React.
+3. Frames go into the **ring buffer**: one `Float64Array` per channel, 120 s × 60 Hz. Pushing never
+   allocates memory, so the garbage collector never pauses the render loop.
+4. The **lap recorder** collects the frames of the current lap. When the lap ends it is resampled
+   onto the 2 m grid (typed arrays) and stored as a **lap record**, then saved to IndexedDB.
+5. Low-frequency state (session, laps, field, weather) is **meta**: an immutable object replaced on
+   change, read with `useSyncExternalStore`. Notifications are coalesced to at most 5 per second.
+6. The models (`engines/racingMath`) are **pure functions** of lap records. They run in `useMemo`
+   when the laps change, not per frame. The setup evidence (which does need every frame) is
+   collected by a class and summarised once a second through a ref.
+
+### 5.3 Pages
+
+Pages are cut by **who reads them**, and each stacks its sections instead of hiding them in tabs,
+so the main screen needs no scrolling on a 1280 px display.
+
+| Page | For | What is on it |
+|---|---|---|
+| Data source | everyone | Pick GT7 / F1 race / demo / replay, start and stop, playback speed |
+| Upload data | analyst | Drop CSV, recorder files or relay recordings; past uploads |
+| Driver | the driver, live | Timing and delta, trace charts, G-G diagram, track map, car health |
+| Car | engineer | Setup advisor, vehicle model, tyres, setup sheet |
+| Analyst | engineer after the session | Lap comparison and ghost lap, racing line, strategy, session report and PDF export |
+
+### 5.4 Why the models live in the UI
+
+- They read the lap records the browser already has; nothing has to be sent back to the relay.
+- They depend on choices the driver makes in the UI (car profile, race length, compound, manual
+  weather) and must update instantly when those change.
+- They are pure functions, so they are trivial to unit-test with synthetic laps.
+- The relay stays a thin, reliable data pipe that must never fall behind a 60 Hz stream.
+
+### 5.5 Security
+
+- The relay listens on the local network. Uploads are limited to 512 MB.
+- The PDF endpoint takes JSON with HTML, and the page is printed with **JavaScript disabled**;
+  requests other than `data:` URLs and the font host are blocked. A malicious upload cannot make
+  the relay's Chrome fetch internal URLs (SSRF) or run scripts.
+- No secrets: GT7's key is public, OpenF1 needs none.
+
+---
+
+## 6. Data sources
+
+### 6.1 Gran Turismo 7 (PS5 over UDP)
 
 **Protocol** (`relay/src/sources/gt7/`)
 - The relay sends a one-byte heartbeat to the console on UDP **33739** every **10 s**
@@ -170,7 +513,7 @@ laps in a row more than 15 % off the learnt length means a different track, so a
 starts. A different `carCode` also starts a new session, because GT7 sends no event when you leave
 a race.
 
-### 3.2 Real Formula 1 (OpenF1)
+### 6.2 Real Formula 1 (OpenF1)
 
 `relay/src/sources/openf1/`. Historical data from api.openf1.org (free, no key). One driver's race
 is downloaded once, cached in `data/f1/cache`, and replayed as if live.
@@ -187,7 +530,7 @@ is downloaded once, cached in `data/f1/cache`, and replayed as if live.
 - Brake is on/off only (0 or 100). DRS codes 10/12/14 = open, 8 = eligible.
 - Race control messages give the safety car, VSC and red flag. The strategy model uses them.
 
-### 3.3 Demo race (physics simulation)
+### 6.3 Demo race (physics simulation)
 
 `relay/src/sources/mock/`. A GT3 sprint race on a fictional 3.8 km circuit with 9 rivals,
 weather that changes, and a chequered flag. It exists so the whole app can be shown without a
@@ -221,7 +564,7 @@ the driver naturally trails the brake into the apex and squeezes the throttle ou
 - **Field**: 9 rivals with their own pace and pit laps. **Weather**: heat first, then clouds cool
   the track.
 
-### 3.4 File import
+### 6.4 File import
 
 `relay/src/sources/fileImport/`, page **Upload data**.
 - **Recorder files**: `session.json` describes the channels (key, type, scale, unit). `frames.bin`
@@ -247,9 +590,9 @@ the driver naturally trails the brake into the apex and squeezes the throttle ou
 
 ---
 
-## 4. From frames to laps
+## 7. From frames to laps
 
-### 4.1 Lap tracker (relay)
+### 7.1 Lap tracker (relay)
 
 `relay/src/pipeline/lapTracker.ts`. When the lap number changes, the previous lap is closed.
 
@@ -264,7 +607,9 @@ the driver naturally trails the brake into the apex and squeezes the throttle ou
   or a counter jump. If it counted, it would become the best lap and every real lap would look
   slow next to it.
 
-### 4.2 Lap quality in the UI
+**Why this way.** GT7 has no sector lines, so the sectors are equal thirds by distance. They are the same on every lap, and that is all a comparison needs. Lap validity is checked twice. The relay checks with what it knows live. The UI applies stricter checks (coverage, teleport) once the full lap record exists. A wrong "best lap" spoils every comparison after it, so it is worth filtering twice.
+
+### 7.2 Lap quality in the UI
 
 `ui/engines/racingMath/lapQuality.ts`. A second filter on completed lap records:
 - The reference length is the track length, else the **median** distance of laps over 20 s
@@ -274,7 +619,7 @@ the driver naturally trails the brake into the apex and squeezes the throttle ou
   the lap by more than 5 % (`TELEPORT_MARGIN = 1.05`), the car was moved (reset, rewind). It is
   physically impossible to average more than your top speed.
 
-### 4.3 Resampling by distance
+### 7.3 Resampling by distance
 
 `distanceResampling.ts`. Time-based samples are put on a distance grid
 $s_i = i \cdot 2$ m by **linear interpolation**:
@@ -291,7 +636,7 @@ $k = L_{track} / (s_{last} + v_{last}\cdot t_{tail})$, where the tail is the tim
 sample and the official lap time. If $\lvert k - 1\rvert > 5\%$ (`MAX_LAP_LENGTH_ERROR`) the lap
 is left alone, because such a gap is a cut or bad data, not drift.
 
-### 4.4 Live delta
+### 7.4 Live delta
 
 `deltaModel.ts`. The reference lap is kept as a trace (distance → elapsed time). At the current
 distance, the reference time is found by **binary search** plus linear interpolation, in
@@ -303,9 +648,9 @@ Distances are kept strictly increasing so the search is valid.
 
 ---
 
-## 5. Lap comparison and driving analysis
+## 8. Lap comparison and driving analysis
 
-### 5.1 Ghost lap and corners
+### 8.1 Ghost lap and corners
 
 `ghostLapModel.ts`. **Corners** are local minima of speed (after a 3-point smoothing) that are at
 least `MIN_SPEED_DROP_KMH = 12` below the fastest point since the previous corner, and at least
@@ -322,7 +667,9 @@ a tow, not technique".
 **Time gain map** (`trackMapModel.ts`): the rate of time gained or lost per 100 m over a centred
 window, coloured on a diverging scale. The colour range ignores the top 2 % as outliers.
 
-### 5.2 Trail braking
+**Why this way.** Speed minima find corners for any source without a track database: the apex is where the car is slowest. 12 km/h leaves out lifts on straights and kinks taken flat. 120 m keeps the two minima of a chicane as one decision. The four measures are the four things a driver controls in a corner: when to brake, how much speed to carry, when to get back to full throttle, and the result (exit speed). So every insight names something the driver can change.
+
+### 8.2 Trail braking
 
 `trailBrakingModel.ts`. Trail braking means carrying some brake past turn-in and easing it off
 towards the apex. The front tyres stay loaded, so the car turns in better and the braking zone is
@@ -338,7 +685,9 @@ shorter. For each braked corner on the best clean lap:
 Other constants: brake on at 0.05, brake gaps under 6 m are one braking, search 350 m before and
 40 m after the apex, a peak under 0.25 is a dab.
 
-### 5.3 Gear shifts
+**Why this way.** Each corner of the best lap is shown next to the lap that drove that corner fastest. The driver is compared with themselves, on the same car and track, so the advice is something they have already shown they can do.
+
+### 8.3 Gear shifts
 
 `gearShiftModel.ts`. Full-throttle upshifts only (throttle ≥ 0.9), because a part-throttle shift
 is a choice, not a mistake.
@@ -351,7 +700,9 @@ is a choice, not a mistake.
   revs seen. Limiter findings run only when the source gives the limiter, because otherwise they
   are guesses.
 
-### 5.4 Racing line and road
+**Why this way.** Only full-throttle upshifts are judged, because short-shifting at part throttle (in the wet, to save fuel or tyres) is a choice. 94 % of the highest revs as a fallback shift point: shift lights usually come on a few hundred rpm before the limiter.
+
+### 8.4 Racing line and road
 
 `racingLineModel.ts`. No source sends track limits, so the **road is estimated from the laps**:
 the centre is the mean path of the clean laps on the shared distance grid. At each point the
@@ -366,11 +717,13 @@ about 24 px, and each lap keeps the same **share** of the road width, so the lin
 In tight corners the widening is held back (inner edge at most 80 % of the corner radius), so the
 edge does not fold over itself.
 
+**Why this way.** No source gives track limits, but the laps themselves show where the road is, and that is accurate where it matters: where the driver drives. The signed offset turns a 2D line into one number per metre, so two laps can be compared as "0.8 m further left at turn-in".
+
 ---
 
-## 6. Strategy
+## 9. Strategy
 
-### 6.1 Fuel correction
+### 9.1 Fuel correction
 
 A heavier car is slower. Before comparing laps from different points of a stint, the fuel effect
 is removed:
@@ -381,7 +734,7 @@ $$t_{corr} = t_{lap} - \bar F \cdot c_{fuel},\qquad \bar F = \frac{F_{start} + F
 for GT cars, 0.74 kg/L). F1 uses 0.025, road cars 0.04 (`carProfiles.ts`). Without this, fuel
 burn-off (the car gets faster) would hide the tyre degradation (the car gets slower).
 
-### 6.2 Tyre degradation: Kalman filter
+### 9.2 Tyre degradation: Kalman filter
 
 `kalmanTrendModel.ts`, `tyreDegradationModel.ts`.
 
@@ -458,7 +811,7 @@ fit (it is a warm-up lap).
 **Tyre temperature and wear trends**: OLS over the last 5 laps, and laps until the value leaves
 the window: $(\text{limit} - \text{current})/\text{slope}$.
 
-### 6.3 Pit window and undercut
+### 9.3 Pit window and undercut
 
 `pitWindowModel.ts`.
 - **Rejoin**: if I stop now, my gap to the leader grows by the pit loss and everyone else keeps
@@ -477,7 +830,7 @@ the window: $(\text{limit} - \text{current})/\text{slope}$.
 - `DEFAULT_PIT_LOSS_S = 22` s: a typical GT3 pit-lane loss (drive-through time minus the time on
   track for the same distance). F1 uses 21, road cars 25.
 
-### 6.4 Monte Carlo pit stop simulation
+### 9.4 Monte Carlo pit stop simulation
 
 `strategySimulationModel.ts`. Which lap to stop on, and the risk of each choice.
 
@@ -513,7 +866,7 @@ deterministic). Normals by **Box–Muller**: $z = \sqrt{-2\ln u_1}\cos(2\pi u_2)
 A safety car or VSC that is **on track now** is a fact, not a chance: its laps are neutralised in
 every run (2 laps for SC, 1 for VSC).
 
-### 6.5 Tyre choice
+### 9.5 Tyre choice
 
 `tyreChoiceModel.ts`. Which compounds and how many stops. A stint of $n$ laps on fresh tyres:
 
@@ -533,22 +886,26 @@ one is kept.
 - F1 dry races must use two compounds.
 - Fastest compound over one lap = the qualifying choice.
 
-### 6.6 Weather
+**Why this way.** With at most 2 stops, 3 compounds and a race of a few dozen laps there are about ten thousand plans. Trying all of them is exact and takes milliseconds, so no optimisation heuristic is needed. More than 2 stops never pays with a 22 s pit loss in a sprint race. The stint cost is closed-form (arithmetic series), so each plan costs O(stints).
+
+### 9.6 Weather
 
 `weatherModel.ts`. Track temperature trend: OLS over the last 20 minutes (at least 5 minutes of
 data), in °C per 10 minutes. Thresholds: hot track ≥ 45 °C (tyres overheat), cold ≤ 20 °C (slow
 warm-up), trend ≥ 1 °C/10 min worth mentioning, wind ≥ 6 m/s (moves braking points, upsets fast
 corners). GT7 sends no weather, so the driver can enter it.
 
+**Why this way.** These are rules of thumb an engineer says out loud, not a model. Weather data is sparse (OpenF1 sends a row a minute, GT7 none), so a trend over 20 minutes is the most it can support.
+
 ---
 
-## 7. Vehicle dynamics and the setup advisor
+## 10. Vehicle dynamics and the setup advisor
 
 `setupAdvisorModel.ts`, `vehicleDynamicsModel.ts`. The models grow with the data: steering + lateral
 G → **steady-state bicycle model**; + yaw rate → **dynamic model**; + slip angles and tyre loads →
 **tyre model**.
 
-### 7.1 Steady-state bicycle model and the understeer gradient
+### 10.1 Steady-state bicycle model and the understeer gradient
 
 In a steady corner the steering a car needs is
 
@@ -590,7 +947,7 @@ cancels the sign convention of the source.
 Samples on roads with bank > 3° or grade > 4° are skipped: there part of gravity shows as lateral
 G.
 
-### 7.2 Other findings
+### 10.2 Other findings
 
 | Finding | Measure | Constant |
 |---|---|---|
@@ -610,7 +967,7 @@ changes, names the finding it yields to, and drops one confidence level. If the 
 the car pushes on entry, that usually means the turn-in is too abrupt (a line issue), so both drop
 the brake balance and braking diff changes (`separateMixedEntry`).
 
-### 7.3 Dynamic model (yaw rate)
+### 10.3 Dynamic model (yaw rate)
 
 Between samples the yaw rate moves towards what the steering asks for: $\dot r = (g\delta - r)/\tau$.
 The **yaw response time τ** per speed band is a lazy car on turn-in if τ > 0.2 s
@@ -621,7 +978,7 @@ autocorrelation). τ is the value whose predicted curve fits best (a grid over �
 closed form). A speed-dependent gain only scales the curve, so this is steadier than a regression
 on the gain.
 
-### 7.4 Rear step-out
+### 10.4 Rear step-out
 
 From the body slip angle β, the rear axle slip angle is
 
@@ -633,14 +990,14 @@ mid-corner** (`SNAP_BETA_DEG`). An absolute β threshold was wrong, because a ca
 always runs some rear slip; the car's own mid-corner value is the baseline. Without β, the yaw rate
 against a real G sensor is used: $\dot\beta = a_y/v - r$, more than 2 °/s = snap.
 
-### 7.5 Roll, pitch, aero platform
+### 10.5 Roll, pitch, aero platform
 
 Least squares on suspension heights: height $= h_0 + a v^2 + p\,g_{long}$ gives pitch per G
 (dive > 25 mm/G = soft) and the drop from downforce at 200 km/h ($a v^2$). Roll per axle:
 $\arctan(\Delta h / 1.6\ \text{m})$ per G, > 1.2 °/G = soft. Taking $v^2$ into the regression
 removes the aero squat from the pitch.
 
-### 7.6 Tyre model (full data)
+### 10.6 Tyre model (full data)
 
 With tyre loads: static weight and front share come from slow, straight driving
 ($\Sigma F_z = W + k v^2$). In a steady corner each axle carries its share of the side force,
@@ -657,7 +1014,7 @@ to data that does not exist would be invention.
 
 ---
 
-## 8. Session report and PDF
+## 11. Session report and PDF
 
 `sessionReportModel.ts`, `coachSummaryModel.ts`, `relay/src/report/pdfRenderer.ts`.
 
@@ -681,7 +1038,7 @@ to data that does not exist would be invention.
 
 ---
 
-## 9. Car profiles
+## 12. Car profiles
 
 `carProfiles.ts`. Rules of thumb, not data for a specific car. They make the models comparable
 between classes.
@@ -698,7 +1055,7 @@ between classes.
 
 ---
 
-## 10. Engineering decisions and trade-offs
+## 13. Engineering decisions and trade-offs
 
 | Decision | Why | Alternative rejected |
 |---|---|---|
@@ -731,7 +1088,35 @@ fix ran the raw packets through the live pipeline, so imported and live lap time
 
 ---
 
-## 11. Known limits
+## 14. Testing and how the work was done
+
+- **Unit tests** with `node --test` in both packages:
+  - relay: Salsa20 against a reference keystream; encrypt → decrypt → parse of GT7 packets; the
+    normaliser (lateral G from yaw rate, paused packets dropped); the lap tracker with restarts;
+    imports of synthetic RTLG files, CSV logs and GT7 `packets.bin` (official lap times, laps
+    renumbered across restarts); the demo race (realistic lap times, one pit stop, a chequered
+    flag); OpenF1 timelines;
+  - UI: every model on **synthetic laps where the right answer is known**, for example a 0.2 s/lap
+    degradation must be recovered within 0.02 s, a rising rate must be flagged as a cliff, a car
+    built with a known understeer gradient must be measured as such, a corner braked in a straight
+    line must be found.
+- **Why synthetic data**: with real data you cannot tell a wrong model from an unusual lap. With a
+  generator you control the truth, and the test says exactly what the model must recover.
+- **Deterministic randomness**: every random generator is seeded, so a failing test fails the same
+  way every time.
+- **Fake console**: `npm run fake-gt7 -w @racing/relay` pretends to be a PS5 (answers the heartbeat
+  with encrypted packets), so the whole GT7 path can be run without a console.
+- **Type checks** across workspaces and Prettier in CI style (`npm run typecheck`,
+  `precommit-format`).
+- **Reviews**: the owner reviewed PDFs like a client. Each finding was checked against data first;
+  for example, OCR artefacts in the reviewer's copy were confirmed with `pdftotext` before anything
+  was "fixed".
+- **Process**: one pull request per request, README updated in the same PR, small commits, no
+  dependency without approval.
+
+---
+
+## 15. Known limits
 
 - GT7 offsets for the quaternion, road plane, clutch and aid flags are from community docs and
   are not checked on a real PS5. GT7 has no ABS flag.
@@ -744,7 +1129,7 @@ fix ran the raw packets through the live pipeline, so imported and live lap time
 
 ---
 
-## 12. Quick answers
+## 16. Quick answers
 
 **Why 60 Hz?** GT7 sends 60 packets a second, and screens refresh at 60 Hz.
 
@@ -791,3 +1176,36 @@ GT7 packet files, the demo race (realistic laps, a pit stop, a chequered flag). 
 have unit tests with synthetic laps where the right answer is known (for example, a known
 degradation rate of 0.2 s/lap must be recovered within 0.02 s, and a rising rate must be flagged
 as a cliff).
+
+**Why WebSocket and not HTTP polling or SSE?** Polling at 60 Hz is wasteful and adds latency.
+Server-Sent Events are one-way; the UI also sends commands (start a source, change playback speed),
+so a bidirectional socket keeps one connection for both.
+
+**Why JSON and not a binary protocol?** It was measured not to be the bottleneck once frames were
+batched. JSON is readable in the browser's network tab and in the recordings. A binary format
+(for example typed arrays per batch) is the next step if the frame rate grew.
+
+**Why typed arrays?** Fixed memory, no per-sample objects, no garbage collection pauses, and fast
+numeric loops. A lap of 4 km on a 2 m grid is 2,000 floats per channel.
+
+**Why `useSyncExternalStore`?** It is React's supported way to read an external, mutable store
+without tearing, and it lets each component choose how often it re-renders.
+
+**How does a 64× replay not freeze the page?** Frames are batched every 16 ms, the store absorbs
+them without React, charts poll at 15 Hz, the meta notifications are coalesced to 5 per second,
+and the heavy setup evidence is summarised once a second.
+
+**What happens when the relay restarts?** The socket reconnects with exponential backoff (500 ms
+up to 5 s). Laps already recorded are in IndexedDB and survive a page reload.
+
+**How would this scale to many users online?** Today one relay serves one LAN. For a hosted
+version: one room per session on the server, authentication, a binary protocol, server-side
+recording to object storage, and the models moved to a Web Worker so the UI thread only draws.
+
+**What would you do next?** Verify the unverified GT7 offsets on a real PS5; real sector lines
+from a track database; move the models to a Web Worker; end-to-end tests with Playwright on the
+fake console; a binary frame protocol.
+
+**What was the hardest bug?** Frames dropped silently at 16× replay, which made the PDF report
+impossible numbers (section 13). The maths was right; the data had holes. The lesson: check the
+data before the model, and make any lossy step loud (a lap with a gap is now rejected).
