@@ -23,7 +23,9 @@ is in [docs/race-telemetry-uk.pdf](docs/race-telemetry-uk.pdf).
 
 A guide for explaining the project in an interview (architecture, every formula and constant, and
 why each was chosen) is in [English](docs/interview/project-guide.en.md) and
-[Ukrainian](docs/interview/project-guide.uk.md).
+[Ukrainian](docs/interview/project-guide.uk.md), also as PDF
+([en](docs/interview/project-guide.en.pdf), [uk](docs/interview/project-guide.uk.pdf)). Rebuild the PDFs after
+editing the guides: `npm install --no-save katex@0.16.11 marked@12.0.2 && node docs/interview/build-pdf.cjs`.
 
 ## Data sources
 
