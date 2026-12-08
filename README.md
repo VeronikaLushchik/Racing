@@ -28,7 +28,7 @@ is in [docs/race-telemetry-uk.pdf](docs/race-telemetry-uk.pdf).
 | **Gran Turismo 7** | PS5/PS4 in the same LAN. The relay sends a heartbeat to UDP 33739 and decrypts the Salsa20 packets arriving on 33740 (~60 Hz). | Speed, RPM, gear, pedals, clutch, steering, position, velocity and orientation (body slip angle β, roll, pitch), road plane under the car (gradient, banking), body height, wheel speeds, suspension travel, yaw rate, traction control (TCS) and stability control (ASM) at work, tyre temps (one per tyre), water/oil temps, oil pressure, turbo boost, fuel and tank size, car code, race length, shift light and rev limiter, laps. No ABS flag. G-forces and lap distance are derived. |
 | **Formula 1, real races** | [OpenF1](https://openf1.org) historical API (free, no key). One driver's race is downloaded once, cached in `data/f1/cache`, and replayed as if live. | Speed, RPM, gear, throttle, brake on/off, DRS, race control (safety car, VSC, red flag), position on track, laps with sectors, tyre compounds, weather, the whole field with gaps. |
 | **Demo race** | Built-in race simulation: a GT3 sprint (10/20/30 laps) on a fictional 3.8 km circuit, nine rivals on their own pit strategies, weather that changes, a chequered flag. Plays at up to ×64, so a 20-lap race takes about half a minute. | Every channel, with the shapes and trends of real driving (see [Demo race](#demo-race)). Works anywhere. |
-| **Upload race data** | Raw files on the **Upload data** page: CSV/TSV logs (raw GT7 60 Hz loggers, MoTeC, SimHub, Second Monitor exports), the telemetry recorder's `session.json` + `frames.bin` (GT7, Assetto Corsa), or a relay recording (`.ndjson.gz`). | Every channel in the file: laps with sectors, pit stops, track map, ghost lap, the full debrief. |
+| **Upload race data** | Raw files on the **Upload data** page: CSV/TSV logs (raw GT7 60 Hz loggers, MoTeC, SimHub, Second Monitor exports), the telemetry recorder's `session.json` + `frames.bin` (GT7, Assetto Corsa; for GT7 add `packets.bin`, which carries the game's own lap times), or a relay recording (`.ndjson.gz`). | Every channel in the file: laps with sectors, pit stops, track map, ghost lap, the full debrief. |
 | **Replay** | Sessions the relay recorded (live GT7, demo, imported files). | Whatever the original source had. |
 
 Each source announces its capabilities, so panels a source cannot fill are hidden or say so.
@@ -356,7 +356,11 @@ Open the dashboard, pick a source on **Data source** and press **Start**.
 - **PDF report:** `npm install` downloads Chrome for Puppeteer (about 170 MB, once). If that was
   skipped, run `npx puppeteer browsers install chrome` in `packages/relay`, or point
   `PUPPETEER_EXECUTABLE_PATH` at an installed Chrome / Chromium.
-- **Raw data:** open **Upload data**, drop a CSV log, `session.json` + `frames.bin`, or a `.ndjson.gz`.
+- **Raw data:** open **Upload data**, drop a CSV log, `session.json` + `frames.bin`
+  (+ `packets.bin` for GT7), or a `.ndjson.gz`. With `packets.bin` the GT7 packets go through the
+  same pipeline as the live source, so lap times are GT7's own last-lap times and laps keep
+  counting across restarts. Without it, laps are timed by the recorder's clock (up to about a
+  second off) and the last lap is cut where the recording stops.
   The relay converts it into a recording in `data/sessions` (listed under **Uploaded before** and
   **Replay**). The relay also answers `GET /api/imports` with the list of uploads.
 - Dashboard on another device (tablet next to the wheel): `VITE_RELAY_URL=http://<relay-ip>:8787 npm start`.

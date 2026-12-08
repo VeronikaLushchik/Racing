@@ -652,9 +652,9 @@
 	<entry key="upload.intro">Перетягни сирі файли сесії. Relay прочитає їх, знайде кола, піт-стопи й лінію старту і зробить запис, який програється в усіх розділах, як жива сесія.</entry>
 	<entry key="upload.relayOffline">Relay не запущено: запусти npm run relay.</entry>
 	<entry key="upload.filesTitle">Файли</entry>
-	<entry key="upload.filesSubtitle">Одна сесія за раз. Сесії рекордера потрібні session.json і frames.bin разом.</entry>
+	<entry key="upload.filesSubtitle">Одна сесія за раз. Сесії рекордера потрібні session.json і frames.bin разом (для GT7 додай packets.bin: там час кіл від самої гри).</entry>
 	<entry key="upload.dropTitle">Перетягни файли сюди або натисни, щоб вибрати</entry>
-	<entry key="upload.dropHint">.csv · .tsv · .csv.gz · session.json + frames.bin · .ndjson.gz, до 512 МБ</entry>
+	<entry key="upload.dropHint">.csv · .tsv · .csv.gz · session.json + frames.bin (+ packets.bin) · .ndjson.gz, до 512 МБ</entry>
 	<entry key="upload.dropRelease">Відпусти, щоб додати файли</entry>
 	<entry key="upload.removeFile">Прибрати {0}</entry>
 	<entry key="upload.kind.session">сесія рекордера</entry>
@@ -690,7 +690,7 @@
 	<entry key="upload.format.relay">Запис relay</entry>
 	<entry key="upload.formatHelp.csv">Один рядок на відлік, заголовок з назвами каналів. Підходять сирі логери GT7 (60 Гц), експорти MoTeC, SimHub і Second Monitor; рядки метаданих зверху, рядок одиниць і одиниці в дужках розпізнаються. Gzip теж можна.</entry>
 	<entry key="upload.formatHelp.csvColumns">time / t_s · lap · speed (км/год, м/с) · throttle, brake (0–1, %, 0–255) · gear · rpm · steer · g_lat, g_long або yaw_rate · x, z (або x, y) · fuel · last_lap_ms · tyre_temp_fl… · wheel_speed_fl…</entry>
-	<entry key="upload.formatHelp.rtlg">session.json + frames.bin з рекордера телеметрії (Assetto Corsa, GT7). Вибери обидва файли разом.</entry>
+	<entry key="upload.formatHelp.rtlg">session.json + frames.bin з рекордера телеметрії (Assetto Corsa, GT7). Вибери обидва файли разом; для GT7 додай packets.bin, щоб час кіл був точно таким, як показувала гра.</entry>
 	<entry key="upload.formatHelp.relay">.ndjson.gz, записаний цим relay, наприклад на іншому комп’ютері.</entry>
 	<entry key="upload.formatHelp.after">Кола визначаються за лічильником кіл, позицією на колі або перетином лінії; дозаправка чи довга зупинка позначає коло з піт-стопом. Канали, яких немає у файлі, приховуються в розділах.</entry>
 	<entry key="upload.channel.speed">Швидкість</entry>

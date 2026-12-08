@@ -652,9 +652,9 @@
 	<entry key="upload.intro">Drop the raw files of a session. The relay reads them, finds the laps, the pit stops and the line, and turns them into a recording that plays through every dashboard like a live session.</entry>
 	<entry key="upload.relayOffline">The relay is not running: start it with npm run relay.</entry>
 	<entry key="upload.filesTitle">Files</entry>
-	<entry key="upload.filesSubtitle">One session at a time. A recorder session needs session.json and frames.bin together.</entry>
+	<entry key="upload.filesSubtitle">One session at a time. A recorder session needs session.json and frames.bin together (for GT7 add packets.bin: it carries the game's own lap times).</entry>
 	<entry key="upload.dropTitle">Drop files here or click to choose</entry>
-	<entry key="upload.dropHint">.csv · .tsv · .csv.gz · session.json + frames.bin · .ndjson.gz, up to 512 MB</entry>
+	<entry key="upload.dropHint">.csv · .tsv · .csv.gz · session.json + frames.bin (+ packets.bin) · .ndjson.gz, up to 512 MB</entry>
 	<entry key="upload.dropRelease">Release to add the files</entry>
 	<entry key="upload.removeFile">Remove {0}</entry>
 	<entry key="upload.kind.session">recorder session</entry>
@@ -690,7 +690,7 @@
 	<entry key="upload.format.relay">Relay recording</entry>
 	<entry key="upload.formatHelp.csv">One row per sample, a header with channel names. Raw GT7 loggers (60 Hz), MoTeC, SimHub and Second Monitor exports work; metadata lines on top, a units row and units in brackets are understood. Gzip is fine.</entry>
 	<entry key="upload.formatHelp.csvColumns">time / t_s · lap · speed (km/h, m/s) · throttle, brake (0–1, %, 0–255) · gear · rpm · steer · g_lat, g_long or yaw_rate · x, z (or x, y) · fuel · last_lap_ms · tyre_temp_fl… · wheel_speed_fl…</entry>
-	<entry key="upload.formatHelp.rtlg">session.json + frames.bin from the telemetry recorder (Assetto Corsa, GT7). Pick both files together.</entry>
+	<entry key="upload.formatHelp.rtlg">session.json + frames.bin from the telemetry recorder (Assetto Corsa, GT7). Pick both files together; for GT7 add packets.bin, so lap times are exactly the ones the game showed.</entry>
 	<entry key="upload.formatHelp.relay">A .ndjson.gz this relay recorded, for example on another computer.</entry>
 	<entry key="upload.formatHelp.after">Laps are found from the lap counter, the lap position or where the car crosses the line; a refuel or a long stop marks a pit lap. Channels the file lacks are hidden on the dashboards.</entry>
 	<entry key="upload.channel.speed">Speed</entry>

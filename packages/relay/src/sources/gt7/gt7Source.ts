@@ -71,7 +71,18 @@ export class Gt7Source implements TTelemetrySource {
 		this.socket = null;
 	}
 
-	private emitSession(): void {
+	/** Starts with a known track length (an import learns it in a first pass). */
+	presetTrackLength(trackLength: number): void {
+		this.trackLength = trackLength;
+		this.lapTracker = new LapTracker(trackLength);
+	}
+
+	get learntTrackLength(): number | null {
+		return this.trackLength;
+	}
+
+	/** Announces the session as it stands (the live source does it on start). */
+	emitSession(): void {
 		this.sink.session({
 			sessionId: this.sessionId,
 			source: 'gt7',
@@ -141,10 +152,18 @@ export class Gt7Source implements TTelemetrySource {
 	private handleMessage(message: Buffer): void {
 		const plain = decryptGt7Any(new Uint8Array(message));
 		if (!plain) return;
-		const packet = parseGt7(plain);
+		this.handlePacket(parseGt7(plain), Date.now());
+	}
+
+	/**
+	 * One decrypted packet, received at `receivedAtMs`. Live packets come from the socket; a
+	 * recorder's packets.bin is fed through here too, so an imported GT7 session gets exactly
+	 * the laps and lap times (GT7's own last-lap time) the live dashboard showed.
+	 */
+	handlePacket(packet: TGt7Packet, receivedAtMs: number): void {
 		if (packet.packetId === this.lastPacketId) return;
 		this.lastPacketId = packet.packetId;
-		this.lastPacketAt = Date.now();
+		this.lastPacketAt = receivedAtMs;
 
 		if (!this.isStreaming) {
 			this.isStreaming = true;
