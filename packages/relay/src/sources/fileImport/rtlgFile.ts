@@ -1,3 +1,4 @@
+import type { TRtlgRaw } from './gt7Packets';
 import { TChannelTable, ImportError } from './importTypings';
 
 /** "RTLG": magic, u16 version, u16 frame size, f64 start time (epoch ms), 8 reserved bytes. */
@@ -23,6 +24,8 @@ export interface TRtlgSession {
 	frameCount?: number;
 	frameBytes?: number;
 	trackLengthM?: number | null;
+	/** The recorder's untouched UDP packets (packets.bin), when it kept them. */
+	raw?: TRtlgRaw;
 	channels: TRtlgChannel[];
 }
 

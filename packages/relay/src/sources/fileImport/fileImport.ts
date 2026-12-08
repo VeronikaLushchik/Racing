@@ -7,6 +7,7 @@ import { TServerMessage } from '@racing/shared';
 import { TImportedRecording, TImportResult } from '@racing/shared';
 
 import { isCsv, readCsv } from './csvFile';
+import { buildGt7PacketSession, isRtrwPackets, readGt7Packets } from './gt7Packets';
 import { buildImportedSession } from './importedSession';
 import { ImportError, TImportedSession } from './importTypings';
 import { isRtlgFrames, isRtlgSession, readRtlg, TRtlgSession } from './rtlgFile';
@@ -154,7 +155,17 @@ const convertFiles = (dataDir: string, files: TUploadedFile[]): TImportResult =>
 		if (!sessionFile) throw new ImportError('importMissingSession');
 		const session = sessionFile.json as TRtlgSession;
 		const sessionId = `import-${slugOf(session.id ?? sessionFile.file.name)}-${stamp}`;
-		const imported = buildImportedSession(readRtlg(session, frames.data), sessionId);
+		const table = readRtlg(session, frames.data);
+		// GT7's own lap timer is only in the raw packets: frames.bin can time a lap to the
+		// recorder's clock alone, which is up to a second off and loses the last lap.
+		const packetsFile = files.find(file => isRtrwPackets(file.data));
+		const packets =
+			packetsFile && session.raw?.source === 'gt7'
+				? readGt7Packets(packetsFile.data, session.raw)
+				: [];
+		const imported = packets.length
+			? buildGt7PacketSession(packets, table.channels.tRel?.values ?? null, sessionId)
+			: buildImportedSession(table, sessionId);
 		const file = `${sessionId}.ndjson.gz`;
 		writeRecording(dataDir, file, imported.messages);
 		return fromImported(imported, file, 'rtlg', bytes);

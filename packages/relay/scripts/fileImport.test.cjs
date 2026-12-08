@@ -165,10 +165,9 @@ test('missing half of a recorder session is reported by key', () => {
 	assert.throws(() => importFiles(dataDir, [{ name: 'session.json', data: session }]), {
 		messageKey: 'importMissingFrames',
 	});
-	assert.throws(
-		() => importFiles(dataDir, [{ name: 'notes.txt', data: Buffer.from('hello') }]),
-		{ messageKey: 'importUnknownFormat' },
-	);
+	assert.throws(() => importFiles(dataDir, [{ name: 'notes.txt', data: Buffer.from('hello') }]), {
+		messageKey: 'importUnknownFormat',
+	});
 });
 
 test('relay recording is imported as it is', () => {
@@ -298,4 +297,88 @@ test('samples of a paused game are dropped and the lap stays whole', () => {
 		(f, i) => i > 0 && f.x === frameList[i - 1].x && f.z === frameList[i - 1].z,
 	);
 	assert.equal(frozen.length, 0);
+});
+
+test("GT7 packets.bin gives the game's own lap times and laps keep counting across a restart", () => {
+	const { buildGt7Plain } = require('../dist/sources/gt7/gt7Packet');
+	const radius = 1000 / (2 * Math.PI);
+	const dtMs = 1000 / 60;
+	const lapMs = (1000 / 36) * 1000;
+	// The game's timer says each lap took a little less than the recorder's clock: these are
+	// the times the dashboard must show. Laps 1–3, then a restart counts 1–3 again.
+	const official = [27500, 27400, 27300, 27200];
+	const plan = [
+		[1, 2],
+		[1, 2],
+	];
+	const packets = [];
+	let id = 0;
+	let done = 0;
+	let lastLapMs = -1;
+	plan.forEach(([firstLap, fullLaps]) => {
+		lastLapMs = -1;
+		for (let lap = firstLap; lap <= firstLap + fullLaps; lap += 1) {
+			const isLast = lap === firstLap + fullLaps;
+			const duration = isLast ? 3000 : lapMs;
+			for (let local = 0; local < duration; local += dtMs) {
+				const angle = (local / lapMs) * 2 * Math.PI;
+				id += 1;
+				packets.push(
+					buildGt7Plain({
+						packetId: id,
+						currentLap: lap,
+						lastLapMs,
+						position: [radius * Math.cos(angle), 0, radius * Math.sin(angle)],
+						velocity: [-36 * Math.sin(angle), 0, 36 * Math.cos(angle)],
+						speedMs: 36,
+						rpm: 6000,
+						gear: 4,
+						throttle: 0.8,
+						fuelLevel: 50,
+						fuelCapacity: 100,
+					}),
+				);
+			}
+			if (!isLast) lastLapMs = official[done++];
+		}
+	});
+	const packetBytes = packets[0].length;
+	const raw = Buffer.alloc(24 + packets.length * packetBytes);
+	raw.write('RTRW', 0, 'latin1');
+	raw.writeUInt16LE(1, 4);
+	raw.writeUInt16LE(packetBytes, 6);
+	packets.forEach((plain, i) => Buffer.from(plain).copy(raw, 24 + i * packetBytes));
+	// frames.bin holds the recorder's clock only, one frame per packet.
+	const frames = Buffer.alloc(24 + packets.length * 4);
+	frames.write('RTLG', 0, 'latin1');
+	frames.writeUInt16LE(1, 4);
+	frames.writeUInt16LE(4, 6);
+	packets.forEach((_, i) => frames.writeUInt32LE(Math.round(i * dtMs), 24 + i * 4));
+	const session = {
+		formatVersion: 1,
+		source: 'gt7',
+		frameBytes: 4,
+		channels: [{ key: 'tRel', type: 'u32', scale: 1, unit: 'ms' }],
+		raw: { file: 'packets.bin', source: 'gt7', packetBytes, packetCount: packets.length },
+	};
+	const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'racing-import-'));
+	const result = importFiles(dataDir, [
+		{ name: 'frames.bin', data: frames },
+		{ name: 'packets.bin', data: raw },
+		{ name: 'session.json', data: Buffer.from(JSON.stringify(session)) },
+	]);
+	const laps = readRecording(dataDir, result.file)
+		.filter(m => m.type === 'lap')
+		.map(m => m.lap);
+	// The lap cut short by the restart stays in the list, but not as a valid lap.
+	assert.deepEqual(
+		laps.filter(lap => lap.isValid).map(lap => lap.lapTimeMs),
+		official,
+	);
+	assert.ok(laps.some(lap => !lap.isValid && lap.lapTimeMs < 5000));
+	assert.equal(new Set(laps.map(lap => lap.lap)).size, laps.length);
+	assert.equal(
+		result.bestLapMs,
+		Math.min(...laps.filter(lap => lap.isValid).map(lap => lap.lapTimeMs)),
+	);
 });
