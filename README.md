@@ -21,6 +21,10 @@ Relay recordings (replay) ────────────┘        │    
 A detailed description of the project in Ukrainian, with the physics and maths behind every metric,
 is in [docs/race-telemetry-uk.pdf](docs/race-telemetry-uk.pdf).
 
+A guide for explaining the project in an interview (architecture, every formula and constant, and
+why each was chosen) is in [English](docs/interview/project-guide.en.md) and
+[Ukrainian](docs/interview/project-guide.uk.md).
+
 ## Data sources
 
 | Source | Where the data comes from | What you get |
