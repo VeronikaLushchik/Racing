@@ -32,6 +32,8 @@ const START_TIMER_MS = 500;
 const SECTOR_COUNT = 3;
 /** The car within this distance of where laps start is on the line, m. */
 const LINE_RADIUS_M = 25;
+/** Shortest span a derived G is measured over, ms. */
+const DERIVATIVE_WINDOW_MS = 50;
 /** Fuel going up by more than this between samples is a refuel, L. */
 const REFUEL_L = 0.5;
 /** Standing still this long inside a lap is a pit stop, ms. */
@@ -764,21 +766,26 @@ export const buildImportedSession = (
 	let lastKeptT = -Infinity;
 	let derivedLong = 0;
 	let derivedLat = 0;
+	let back1 = 0;
+	let back2 = 0;
 	for (let i = 0; i < n; i += 1) {
 		const summary = summaries.get(i);
 		const isLapStart = i === 0 || lapOf[i] !== lapOf[i - 1];
-		if (i > 0 && !gLongOf) {
-			const dt = (t[i] - t[i - 1]) / 1000;
-			if (dt > 0) {
-				const raw = (speedOf(i) - speedOf(i - 1)) / 3.6 / dt / G;
-				derivedLong += (raw - derivedLong) * SMOOTHING;
-			}
+		// Derivatives span at least DERIVATIVE_WINDOW_MS: a recorder stamps samples in bursts
+		// (GT7: a quarter of them 0–1 ms apart), and a speed change over 1 ms reads as 5 G.
+		while (back1 + 1 < i && t[i] - t[back1 + 1] >= DERIVATIVE_WINDOW_MS) back1 += 1;
+		while (back2 + 1 < back1 && t[back1] - t[back2 + 1] >= DERIVATIVE_WINDOW_MS) back2 += 1;
+		const dtLong = (t[i] - t[back1]) / 1000;
+		if (!gLongOf && back1 < i && dtLong * 1000 >= DERIVATIVE_WINDOW_MS) {
+			const raw = (speedOf(i) - speedOf(back1)) / 3.6 / dtLong / G;
+			derivedLong += (raw - derivedLong) * SMOOTHING;
 		}
-		if (i > 1 && !gLatOf && dtOk(t, i)) {
-			const h1 = Math.atan2(z[i - 1] - z[i - 2], x[i - 1] - x[i - 2]);
-			const h2 = Math.atan2(z[i] - z[i - 1], x[i] - x[i - 1]);
+		const dtLat = (t[i] - t[back2]) / 2000;
+		if (!gLatOf && back2 < back1 && back1 < i && dtLat * 2000 >= 2 * DERIVATIVE_WINDOW_MS) {
+			const h1 = Math.atan2(z[back1] - z[back2], x[back1] - x[back2]);
+			const h2 = Math.atan2(z[i] - z[back1], x[i] - x[back1]);
 			const turn = Math.atan2(Math.sin(h2 - h1), Math.cos(h2 - h1));
-			const raw = -((speedOf(i) / 3.6) * turn) / ((t[i] - t[i - 1]) / 1000) / G;
+			const raw = -((speedOf(i) / 3.6) * turn) / dtLat / G;
 			derivedLat += (Math.max(-5, Math.min(5, raw)) - derivedLat) * SMOOTHING;
 		}
 

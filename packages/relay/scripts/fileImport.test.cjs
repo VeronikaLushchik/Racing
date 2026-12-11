@@ -370,12 +370,12 @@ test("GT7 packets.bin gives the game's own lap times and laps keep counting acro
 	const laps = readRecording(dataDir, result.file)
 		.filter(m => m.type === 'lap')
 		.map(m => m.lap);
-	// The lap cut short by the restart stays in the list, but not as a valid lap.
+	// The lap cut short by the restart was never finished: it is not in the list at all.
 	assert.deepEqual(
 		laps.filter(lap => lap.isValid).map(lap => lap.lapTimeMs),
 		official,
 	);
-	assert.ok(laps.some(lap => !lap.isValid && lap.lapTimeMs < 5000));
+	assert.equal(laps.length, official.length);
 	assert.equal(new Set(laps.map(lap => lap.lap)).size, laps.length);
 	assert.equal(
 		result.bestLapMs,

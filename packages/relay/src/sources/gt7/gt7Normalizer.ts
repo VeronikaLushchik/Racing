@@ -1,9 +1,21 @@
 import { TTelemetryFrame, TWheelTuple } from '@racing/shared';
 
+import { TrackPath } from '../../pipeline/trackPath';
 import { TGt7Packet } from './gt7Packet';
 
 const G = 9.81;
 const SMOOTHING = 0.25;
+/**
+ * GT7 sends one packet per simulation tick, 59.94 a second: on Vlad's recording 5405 packet ids
+ * span GT7's 1:30.167 lap. The packet id is a steadier clock than the time a packet arrived:
+ * the recorder stamps packets in bursts (a quarter of them 0–1 ms after the one before), and
+ * dividing a speed change by 1 ms made 5 G "spikes" of longitudinal G.
+ */
+export const GT7_PACKET_HZ = 59.94;
+/** No car brakes, accelerates or corners harder than this; more is a reset or a crash, G. */
+const MAX_PLAUSIBLE_G = 8;
+/** A packet id gap larger than this is a pause or a lost stretch, not a tick. */
+const MAX_PACKET_GAP = 30;
 /** Steering angle mapped to full lock (±1). Not in any spec; check against a real wheel. */
 const STEER_FULL_LOCK_RAD = Math.PI / 4;
 
@@ -97,53 +109,109 @@ export class Gt7Attitude {
 /**
  * Converts raw GT7 packets into normalized frames. GT7 has no lap distance, no G sensor and
  * no lap timer, so they are derived here:
- * - lap distance integrates speed since the lap counter changed;
+ * - the clock is the packet id (GT7_PACKET_HZ), so the lap timer and the derivatives do not
+ *   jitter with the network or the recorder;
+ * - lap distance is the place on the track path once it is known (see TrackPath), before that
+ *   it integrates speed since the lap counter changed;
  * - longitudinal G is the smoothed derivative of speed;
- * - lateral G is speed × yaw rate (sign verified against the fake console, check on a real PS5).
+ * - lateral G is how fast the velocity vector turns (v²/R). Speed × yaw rate gave the same
+ *   numbers in a clean corner, but in a slide or a spin the car rotates faster than its path
+ *   bends: it showed 7.1 G on a spin where the car really pulled 1.8 G.
  */
 export class Gt7Normalizer {
 	private lap = -1;
 	private lapStartMs = 0;
 	private lapDistance = 0;
-	private lastTimeMs: number | null = null;
+	private lastClockMs: number | null = null;
+	private lastPacketId: number | null = null;
 	private lastSpeed = 0;
+	private lastVelocity: [number, number] | null = null;
 	private gLong = 0;
 	private gLat = 0;
 	private startMs: number | null = null;
 	private readonly attitude = new Gt7Attitude();
+	private path: TrackPath | null = null;
+	private pathIndex: number | null = null;
+	private lastPosition: [number, number] | null = null;
+	private jumped = false;
+
+	/** Measures lap distance along this path from now on (null: integrate speed again). */
+	setTrackPath(path: TrackPath | null): void {
+		this.path = path;
+		this.pathIndex = null;
+	}
+
+	/**
+	 * Whether the car moved further than it could drive since the last call (a rewind or a
+	 * reset put it somewhere else): the lap it happened in is not a lap.
+	 */
+	takeJump(): boolean {
+		const jumped = this.jumped;
+		this.jumped = false;
+		return jumped;
+	}
 
 	/** Returns null for packets that should not be shown (paused, loading, in menus). */
 	push(packet: TGt7Packet, receivedAtMs: number): TTelemetryFrame | null {
 		if (packet.isPaused || packet.isLoading || !packet.isOnTrack) {
-			this.lastTimeMs = null;
+			this.lastClockMs = null;
+			this.lastVelocity = null;
 			return null;
 		}
 		if (this.startMs === null) this.startMs = receivedAtMs;
 
-		const dt = this.lastTimeMs === null ? 0 : (receivedAtMs - this.lastTimeMs) / 1000;
-		this.lastTimeMs = receivedAtMs;
+		const clockMs = this.clockOf(packet, receivedAtMs);
+		const dt = this.lastClockMs === null ? 0 : (clockMs - this.lastClockMs) / 1000;
+		this.lastClockMs = clockMs;
 
-		if (packet.currentLap !== this.lap) {
+		const [x, , z] = packet.position;
+		let isJump = false;
+		if (this.lastPosition) {
+			const moved = Math.hypot(x - this.lastPosition[0], z - this.lastPosition[1]);
+			const reach =
+				Math.max(packet.speedMs, this.lastSpeed) * Math.max(dt, 1 / GT7_PACKET_HZ);
+			// A speed change no tyre can make in one tick is a reset too (a rewind stops the car).
+			const kick = dt > 0 ? Math.abs(packet.speedMs - this.lastSpeed) / dt / G : 0;
+			isJump = moved > reach * 3 + 5 || kick > MAX_PLAUSIBLE_G;
+		}
+		if (isJump) this.jumped = true;
+		this.lastPosition = [x, z];
+
+		const isNewLap = packet.currentLap !== this.lap;
+		if (isNewLap) {
+			// Crossing the line by driving keeps the place on the path; any other change of the
+			// counter (a restart, the first lap of a run) looks for it again.
+			const isAdvance = this.lap >= 1 && packet.currentLap === this.lap + 1;
+			this.pathIndex = isAdvance ? 0 : null;
 			this.lap = packet.currentLap;
-			this.lapStartMs = receivedAtMs;
+			this.lapStartMs = clockMs;
 			this.lapDistance = 0;
 		}
 
-		if (dt > 0 && dt < 0.5) {
+		if (isJump) {
+			this.lastVelocity = null;
+		} else if (dt > 0 && dt < 0.5) {
 			this.lapDistance += ((packet.speedMs + this.lastSpeed) / 2) * dt;
 			const rawLong = (packet.speedMs - this.lastSpeed) / dt / G;
 			this.gLong += (rawLong - this.gLong) * SMOOTHING;
+			const [vx, , vz] = packet.velocity;
+			if (this.lastVelocity && packet.speedMs > 1) {
+				const ax = (vx - this.lastVelocity[0]) / dt;
+				const az = (vz - this.lastVelocity[1]) / dt;
+				// Positive to the right of travel, like the yaw rate (+X ahead means +Z right).
+				const rawLat = (ax * vz - az * vx) / Math.hypot(vx, vz) / G;
+				if (Number.isFinite(rawLat)) this.gLat += (rawLat - this.gLat) * SMOOTHING;
+			}
 		}
-		const rawLat = (packet.speedMs * packet.angularVelocity[1]) / G;
-		this.gLat += (rawLat - this.gLat) * SMOOTHING;
+		this.lastVelocity = [packet.velocity[0], packet.velocity[2]];
 		this.lastSpeed = packet.speedMs;
 		const body = this.attitude.push(packet);
 
 		return {
 			t: Math.round(receivedAtMs - this.startMs),
 			lap: Math.max(0, packet.currentLap),
-			lapTimeMs: Math.round(receivedAtMs - this.lapStartMs),
-			lapDistance: this.lapDistance,
+			lapTimeMs: Math.round(clockMs - this.lapStartMs),
+			lapDistance: this.distanceOnPath(x, z, isNewLap),
 			speed: packet.speedMs * 3.6,
 			rpm: Math.round(packet.rpm),
 			gear: packet.gear === 15 ? 0 : packet.gear,
@@ -189,5 +257,33 @@ export class Gt7Normalizer {
 			boost: packet.turboBoost > 0 ? packet.turboBoost - 1 : null,
 			oilPressure: packet.oilPressure,
 		};
+	}
+
+	/**
+	 * The packet's time on GT7's own clock, ms: one tick per packet id, or the arrival time
+	 * across a gap in the ids (a pause, a lost stretch).
+	 */
+	private clockOf(packet: TGt7Packet, receivedAtMs: number): number {
+		const gap = this.lastPacketId === null ? 0 : packet.packetId - this.lastPacketId;
+		const elapsed =
+			gap > 0 && gap <= MAX_PACKET_GAP
+				? (gap * 1000) / GT7_PACKET_HZ
+				: Math.max(0, receivedAtMs - (this.lastReceivedMs ?? receivedAtMs));
+		this.lastPacketId = packet.packetId;
+		this.lastReceivedMs = receivedAtMs;
+		this.clockMs += elapsed;
+		return this.clockMs;
+	}
+
+	private clockMs = 0;
+	private lastReceivedMs: number | null = null;
+
+	private distanceOnPath(x: number, z: number, isNewLap: boolean): number {
+		if (!this.path) return this.lapDistance;
+		const match = this.path.locate(x, z, this.pathIndex);
+		// Just past the line the nearest point of a lap that started there can be the path's end.
+		const isAtLine = isNewLap && match.distance > this.path.length - 100;
+		this.pathIndex = isAtLine ? 0 : match.index;
+		return isAtLine ? 0 : match.distance;
 	}
 }

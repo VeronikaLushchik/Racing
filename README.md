@@ -204,7 +204,8 @@ How raw logs are read:
   lap logged with the counter at 0 (a teammate's best lap) counts as lap 1.
 - **Pit stops**: fuel going up or the car standing still for 8 s marks a pit lap.
 - **Packet loss**: a gap where the car moved as far as its speed says is bridged, not treated as a reset.
-- **Lateral G** without a G channel comes from speed × yaw rate, else from the change of heading.
+- **Lateral G** without a G channel comes from speed × yaw rate, else from the change of heading
+  measured over at least 50 ms (longitudinal G too), since recorders stamp samples in bursts.
 
 For example the course file `race_gt7.csv` (12-lap GT7 race at 60 Hz) reads as 12 laps, best 1:26.005,
 laps 6–7 marked as the pit stop, track 3.87 km.
@@ -321,8 +322,26 @@ gradient measured at the tyres.
 ## How laps are kept honest
 
 - **Distance grid.** Every completed lap is resampled every 2 m of lap distance, so laps can be
-  compared point by point. GT7 has no lap distance: the relay integrates speed, and each lap is
+  compared point by point. GT7 has no lap distance: the relay learns the track path from the first
+  lap driven from the line to the line, and from then on each frame's lap distance is its place on
+  that path (`relay/src/pipeline/trackPath.ts`). Before the path is known it integrates speed. An
+  import runs the packets twice, so every lap of the file is placed on the path. Each lap is then
   stretched to the track length (at most ±5%) before resampling.
+- **What a GT7 lap is.** Only the lap counter going up by one means the car crossed the line; the
+  lap time is then GT7's own last-lap time. A restart (the counter back to 0 or 1) leaves the lap in
+  progress unfinished: it gets no time and is not listed. GT7 starts the first lap of a run on the
+  move, away from the line (on the 2026-12-09 recording 120 m past it, 3 800 of 3 917 m), so that
+  lap keeps GT7's time but is not a flying lap and does not count for the best lap, like in GT7.
+  A load in the middle of a lap (a rewind) or a jump of the car makes the lap invalid. The audit
+  behind these rules, on a real GT7 recording, is in `docs/audit/lap-data-audit-2026-12-11.uk.md`.
+- **GT7 clock and G.** The relay times GT7 packets by their id (59.94 a tick), not by when they
+  arrived: the recorder stamps them in bursts, and a speed change over 1 ms read as several G.
+  Lateral G is how fast the velocity vector turns (v²/R), not speed × yaw rate, which in a slide or
+  a spin read 7 G for a car pulling under 2.4 G.
+- **Brake points.** A corner's brake point is the start of the last firm brake zone (at least 30%
+  pedal) before the apex; releases under 6 m do not split a zone. A dab after the main stop is not
+  a brake point. Two laps whose brake points differ by more than 60 m took the corner differently,
+  and the coach says nothing about braking later or earlier there.
 - **Lap quality.** A "lap" shorter than 20 s or 400 m, covering less than 90% of the track, or with an
   average speed above the top speed (a reset) is not a lap and is dropped. Laps cut by a return to the
   pits are invalid; laps that start in the pit lane are pit laps. Clean laps (valid, not pit, within 107%
@@ -358,8 +377,8 @@ Open the dashboard, pick a source on **Data source** and press **Start**.
   `PUPPETEER_EXECUTABLE_PATH` at an installed Chrome / Chromium.
 - **Raw data:** open **Upload data**, drop a CSV log, `session.json` + `frames.bin`
   (+ `packets.bin` for GT7), or a `.ndjson.gz`. With `packets.bin` the GT7 packets go through the
-  same pipeline as the live source, so lap times are GT7's own last-lap times and laps keep
-  counting across restarts. Without it, laps are timed by the recorder's clock (up to about a
+  same pipeline as the live source, so lap times are GT7's own last-lap times, laps keep
+  counting across restarts and laps given up by a restart are left out. Without it, laps are timed by the recorder's clock (up to about a
   second off) and the last lap is cut where the recording stops.
   The relay converts it into a recording in `data/sessions` (listed under **Uploaded before** and
   **Replay**). The relay also answers `GET /api/imports` with the list of uploads.

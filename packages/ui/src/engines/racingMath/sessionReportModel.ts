@@ -1,6 +1,7 @@
 import type { TLapRecord } from '../../modules/telemetry/lapTypings';
 
 import {
+	brakeShift,
 	cornerSegments,
 	describeCorner,
 	findCorners,
@@ -316,9 +317,7 @@ const buildCorners = (best: TLapRecord, clean: TLapRecord[]): TCornerStats[] => 
 				fastest === bestIndex
 					? null
 					: describeCorner(
-							reference.brakePoint !== null && target.brakePoint !== null
-								? target.brakePoint - reference.brakePoint
-								: null,
+							brakeShift(reference.brakePoint, target.brakePoint),
 							target.minSpeed - reference.minSpeed,
 							reference.throttlePoint !== null && target.throttlePoint !== null
 								? target.throttlePoint - reference.throttlePoint

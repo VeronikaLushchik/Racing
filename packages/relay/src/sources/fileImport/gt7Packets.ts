@@ -1,5 +1,6 @@
 import { TImportChannel, TLapSummary, TServerMessage, TSessionInfo } from '@racing/shared';
 
+import { TrackPath } from '../../pipeline/trackPath';
 import { GT7_MAGIC } from '../gt7/gt7Constants';
 import { decryptGt7Any, parseGt7, TGt7Packet } from '../gt7/gt7Packet';
 import { Gt7Source } from '../gt7/gt7Source';
@@ -54,7 +55,7 @@ export const readGt7Packets = (bytes: Uint8Array, raw: TRtlgRaw | undefined): TG
 const runPipeline = (
 	packets: TGt7Packet[],
 	timeOf: (i: number) => number,
-	trackLength: number | null,
+	track: TrackPath | null,
 ): { messages: TServerMessage[]; source: Gt7Source } => {
 	const messages: TServerMessage[] = [];
 	const source = new Gt7Source(
@@ -68,7 +69,7 @@ const runPipeline = (
 		},
 		{},
 	);
-	if (trackLength) source.presetTrackLength(trackLength);
+	if (track) source.presetTrack(track);
 	source.emitSession();
 	packets.forEach((packet, i) => source.handlePacket(packet, timeOf(i)));
 	return { messages, source };
@@ -86,11 +87,13 @@ export const buildGt7PacketSession = (
 	const hasClock = frameTimes !== null && frameTimes.length === packets.length;
 	const timeOf = (i: number) =>
 		hasClock ? (frameTimes as Float64Array)[i] : i * PACKET_INTERVAL_MS;
-	// The live source learns the track length after two agreeing laps, so its first laps have
-	// no sectors. A first pass learns it; the second starts with it.
+	// The live source learns the track from its first lap driven from the line to the line, so
+	// the laps before it have no sectors and measure distance from where they started. A first
+	// pass learns the track; the second places every lap on it.
 	const first = runPipeline(packets, timeOf, null);
+	const track = first.source.learntTrackPath;
 	const trackLength = first.source.learntTrackLength;
-	const { messages: raw } = trackLength ? runPipeline(packets, timeOf, trackLength) : first;
+	const { messages: raw } = track ? runPipeline(packets, timeOf, track) : first;
 
 	let session: TSessionInfo | null = null;
 	const messages: TServerMessage[] = [];
