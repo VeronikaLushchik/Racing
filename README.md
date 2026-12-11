@@ -408,9 +408,12 @@ Key places:
 - `ui/src/modules/telemetry/telemetryStore.ts` — frames go into a typed-array ring buffer; charts read
   it on their own timer, React subscribes only to throttled values (meta changes reach React at most
   every 200 ms). The relay sends frames in batches of about one screen refresh and drops frames only
-  for a page more than 8 MB behind; a lap with a hole of more than 1.5 s in its frames is not
-  analysed, because resampling would invent the missing part (apex speeds, brake points, the ideal
-  lap). A fast replay (×16) no longer loses laps this way.
+  for a page more than 8 MB behind. A stretch of more than 1.5 s without frames is a hole: the lap
+  keeps it as `holes`, and corner analysis (brake points, apex and exit speed, trail braking, the
+  coach) leaves out every corner whose braking, apex or exit falls in a hole, because resampling
+  would invent them. A lap missing more than 25% of its time, or with a hole over 5 s, is not
+  analysed. A recorder that loses packets (one GT7 recording misses 1–2 s every 17 s) still gets a
+  debrief this way.
 - `ui/src/engines/racingMath/` — all the maths, as pure functions: delta, distance resampling, lap
   quality, ghost lap and corners, track map, tyre degradation (Kalman filter), pit window, pit stop
   simulation (Monte Carlo), weather, setup advisor, vehicle dynamics (yaw response, roll and pitch,

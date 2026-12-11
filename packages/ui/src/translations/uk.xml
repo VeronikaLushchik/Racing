@@ -157,6 +157,7 @@
 	<entry key="ghost.insight.slowerSameInputs">Ті самі дії, на {0} с повільніше: менше зчеплення, трафік або без слипстріму</entry>
 	<entry key="ghost.insight.fasterSameInputs">Ті самі дії, на {0} с швидше: більше зчеплення або слипстрім</entry>
 	<entry key="ghost.insight.similar">Так само, як еталон</entry>
+	<entry key="ghost.insight.missingData">Немає даних: запис втратив частину цього повороту</entry>
 	<entry key="report.title">Звіт сесії</entry>
 	<entry key="report.needLap">Проїдьте коло, щоб отримати звіт сесії.</entry>
 	<entry key="report.statusLive">Сесія триває: звіт оновлюється після кожного кола.</entry>

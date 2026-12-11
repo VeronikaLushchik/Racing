@@ -4,6 +4,7 @@ dist/
 *.tsbuildinfo
 data/sessions/
 data/f1/
+data/imports/
 .env.*.local
 .DS_Store
 .test-dist/

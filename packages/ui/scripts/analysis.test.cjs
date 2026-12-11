@@ -175,3 +175,34 @@ test('a brake dab after the main stop is not the brake point', () => {
 	assert.equal(brakeShift(1320, 1330), 10);
 	assert.equal(brakeShift(1320, 1420), null);
 });
+
+test('a corner the recording lost part of is not compared', () => {
+	const { compareLaps: compare, hasHoleIn, cornerWindow } = require(`${base}/ghostLapModel`);
+	const step = 2;
+	const count = 1001;
+	const lap = (lapNumber, brakeFromM, holes) => {
+		const speed = new Float32Array(count);
+		const brake = new Float32Array(count);
+		const throttle = new Float32Array(count);
+		const timeMs = new Float32Array(count);
+		for (let i = 0; i < count; i += 1) {
+			const d = i * step;
+			speed[i] = 200 - 120 * Math.exp(-(((d - 1000) / 120) ** 2));
+			brake[i] = d >= brakeFromM && d < 960 ? 1 : 0;
+			throttle[i] = d > 1060 || d < brakeFromM ? 1 : 0;
+			timeMs[i] = i * 40;
+		}
+		return { lap: lapNumber, step, holes, channels: { speed, brake, throttle, timeMs } };
+	};
+	const reference = lap(1, 800, []);
+	assert.equal(compare(reference, lap(2, 820, []))[0].insight.kind, 'lateBrake');
+	// The recording lost 1.8 s right where lap 2 brakes.
+	const holed = lap(2, 820, [[780, 880]]);
+	const [corner] = compare(reference, holed);
+	assert.equal(corner.insight.kind, 'missingData');
+	assert.equal(corner.brakePointDeltaM, null);
+	// A hole on the straight far from the corner does not matter.
+	const window = cornerWindow(500, [0, 1001], step);
+	assert.equal(hasHoleIn({ step, holes: [[1900, 1990]] }, ...window), false);
+	assert.equal(compare(reference, lap(2, 820, [[1900, 1990]]))[0].insight.kind, 'lateBrake');
+});

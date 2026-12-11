@@ -169,6 +169,7 @@ type TTranslationKey =
 	| 'ghost.insight.lateBrakeSlowExit'
 	| 'ghost.insight.lateThrottle'
 	| 'ghost.insight.lessApexSpeed'
+	| 'ghost.insight.missingData'
 	| 'ghost.insight.moreApexSpeed'
 	| 'ghost.insight.similar'
 	| 'ghost.insight.slowerSameInputs'

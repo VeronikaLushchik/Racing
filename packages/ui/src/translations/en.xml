@@ -157,6 +157,7 @@
 	<entry key="ghost.insight.slowerSameInputs">Same inputs, {0} s slower: less grip, traffic or no tow</entry>
 	<entry key="ghost.insight.fasterSameInputs">Same inputs, {0} s faster: more grip or a tow</entry>
 	<entry key="ghost.insight.similar">Same as the reference</entry>
+	<entry key="ghost.insight.missingData">No data: the recording lost part of this corner</entry>
 	<entry key="report.title">Session report</entry>
 	<entry key="report.needLap">Complete a lap to get the session report.</entry>
 	<entry key="report.statusLive">Session in progress: the report updates after every lap.</entry>

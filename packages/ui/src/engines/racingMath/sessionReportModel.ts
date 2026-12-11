@@ -3,8 +3,10 @@ import type { TLapRecord } from '../../modules/telemetry/lapTypings';
 import {
 	brakeShift,
 	cornerSegments,
+	cornerWindow,
 	describeCorner,
 	findCorners,
+	hasHoleIn,
 	measureCorner,
 	TCornerInsight,
 } from './ghostLapModel';
@@ -289,43 +291,49 @@ const buildCorners = (best: TLapRecord, clean: TLapRecord[]): TCornerStats[] => 
 	const length = Math.min(...clean.map(record => record.channels.speed.length));
 	const corners = findCorners(best.channels.speed.subarray(0, length), best.step);
 	const segments = cornerSegments(corners, length);
-	return corners.map((corner, n) => {
+	return corners.flatMap((corner, n) => {
 		const segment = segments[n];
-		const times = clean.map(record => segmentTimeMs(record, segment[0], segment[1]) / 1000);
-		const metrics = clean.map(record => measureCorner(record, corner.index, segment));
+		// Laps whose recording lost part of this corner have no brake point or apex there.
+		const [from, to] = cornerWindow(corner.index, segment, best.step);
+		const laps = clean.filter(record => !hasHoleIn(record, from, to));
+		if (laps.length === 0) return [];
+		const times = laps.map(record => segmentTimeMs(record, segment[0], segment[1]) / 1000);
+		const metrics = laps.map(record => measureCorner(record, corner.index, segment));
 		const fastest = argMin(times);
-		const bestIndex = clean.indexOf(best);
+		const bestIndex = laps.indexOf(best);
 		const brakePoints = metrics
 			.map(metric => metric.brakePoint)
 			.filter((value): value is number => value !== null);
 		const apexes = metrics.map(metric => metric.minSpeed);
-		const reference = metrics[bestIndex];
+		const reference = bestIndex >= 0 ? metrics[bestIndex] : null;
 		const target = metrics[fastest];
-		const lossS = times[bestIndex] - times[fastest];
-		return {
-			number: corner.number,
-			distance: corner.distance,
-			bestTimeS: times[fastest],
-			bestLap: clean[fastest].lap,
-			bestLapLossS: lossS,
-			meanLossS: mean(times) - times[fastest],
-			brakeSpreadM: brakePoints.length >= 2 ? stdDev(brakePoints) : null,
-			apexSpreadKmh: stdDev(apexes),
-			bestApexKmh: Math.max(...apexes),
-			meanApexKmh: mean(apexes),
-			insight:
-				fastest === bestIndex
-					? null
-					: describeCorner(
-							brakeShift(reference.brakePoint, target.brakePoint),
-							target.minSpeed - reference.minSpeed,
-							reference.throttlePoint !== null && target.throttlePoint !== null
-								? target.throttlePoint - reference.throttlePoint
-								: null,
-							target.exitSpeed - reference.exitSpeed,
-							-lossS,
-						),
-		};
+		const lossS = bestIndex >= 0 ? times[bestIndex] - times[fastest] : 0;
+		return [
+			{
+				number: corner.number,
+				distance: corner.distance,
+				bestTimeS: times[fastest],
+				bestLap: laps[fastest].lap,
+				bestLapLossS: lossS,
+				meanLossS: mean(times) - times[fastest],
+				brakeSpreadM: brakePoints.length >= 2 ? stdDev(brakePoints) : null,
+				apexSpreadKmh: stdDev(apexes),
+				bestApexKmh: Math.max(...apexes),
+				meanApexKmh: mean(apexes),
+				insight:
+					!reference || fastest === bestIndex
+						? null
+						: describeCorner(
+								brakeShift(reference.brakePoint, target.brakePoint),
+								target.minSpeed - reference.minSpeed,
+								reference.throttlePoint !== null && target.throttlePoint !== null
+									? target.throttlePoint - reference.throttlePoint
+									: null,
+								target.exitSpeed - reference.exitSpeed,
+								-lossS,
+							),
+			},
+		];
 	});
 };
 

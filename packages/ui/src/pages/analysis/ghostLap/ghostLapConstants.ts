@@ -12,6 +12,7 @@ export const INSIGHT_KEYS: Record<TCornerInsightKind, TTranslationKey> = {
 	slowerSameInputs: 'ghost.insight.slowerSameInputs',
 	fasterSameInputs: 'ghost.insight.fasterSameInputs',
 	similar: 'ghost.insight.similar',
+	missingData: 'ghost.insight.missingData',
 };
 
 /** Corner time differences smaller than this are shown as neutral, s. */
