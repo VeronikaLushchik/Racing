@@ -13,12 +13,18 @@ const MIN_SAMPLE_GAP_M = 0.25;
 /** A lap whose first sample is further than this from the line was joined mid-lap, m. */
 const MAX_START_GAP_M = 50;
 /**
- * Frames missing for longer than this, ms, make the lap unusable: the resampling would draw a
- * straight line through the hole and invent apex speeds, brake points and time deltas. It happens
- * when the page falls behind a fast replay and the relay drops frames; OpenF1's ~4 Hz stays well
+ * Frames missing for longer than this, ms, are a hole: the resampling draws a straight line
+ * through it, so apex speeds, brake points and G there are not measured. The lap is kept and the
+ * hole is marked; corner analysis leaves out the corners a hole touches. It happens when the
+ * page falls behind a fast replay, or when a recorder loses packets (Vlad's GT7 recording of
+ * 2026-12-11 misses 1.1–2.1 s every 17 s, about 11% of every lap); OpenF1's ~4 Hz stays well
  * inside it.
  */
 export const MAX_FRAME_GAP_MS = 1500;
+/** A lap missing more than this share of its time is not analysed at all. */
+export const MAX_HOLE_SHARE = 0.25;
+/** A single hole longer than this, ms, hides a whole corner or more: the lap is not analysed. */
+export const MAX_HOLE_MS = 5000;
 
 /** Collects the frames of one lap and turns them into a `TLapRecord` when the lap ends. */
 export class LapRecorder {
@@ -33,7 +39,11 @@ export class LapRecorder {
 	private fuelStart: number | null = null;
 	private fuelEnd: number | null = null;
 	private lastFrameMs: number | null = null;
-	private hasGap = false;
+	private lastFrameDistance: number | null = null;
+	/** Holes as [from, to] in measured distance, m, and their total time, ms. */
+	private readonly holes: [number, number][] = [];
+	private holeMs = 0;
+	private longestHoleMs = 0;
 
 	constructor(readonly lap: number) {}
 
@@ -47,9 +57,13 @@ export class LapRecorder {
 		}
 		this.fuelEnd = frame.fuel;
 		if (this.lastFrameMs !== null && frame.lapTimeMs - this.lastFrameMs > MAX_FRAME_GAP_MS) {
-			this.hasGap = true;
+			const gapMs = frame.lapTimeMs - this.lastFrameMs;
+			this.holes.push([this.lastFrameDistance ?? 0, frame.lapDistance]);
+			this.holeMs += gapMs;
+			this.longestHoleMs = Math.max(this.longestHoleMs, gapMs);
 		}
 		this.lastFrameMs = frame.lapTimeMs;
+		this.lastFrameDistance = frame.lapDistance;
 		this.tyreWearEnd = frame.tyreWear;
 		if (frame.tyreTemps) {
 			this.tyreTempSum ??= [0, 0, 0, 0];
@@ -86,8 +100,12 @@ export class LapRecorder {
 			return null;
 		}
 		const last = this.distance.length - 1;
-		// A hole in the frames (or a missing end of the lap) would be filled with invented data.
-		if (this.hasGap || summary.lapTimeMs - this.raw.timeMs[last] > MAX_FRAME_GAP_MS) {
+		// The end of the lap missing counts as a hole too.
+		const tailMs = summary.lapTimeMs - this.raw.timeMs[last];
+		const holeMs = this.holeMs + (tailMs > MAX_FRAME_GAP_MS ? tailMs : 0);
+		const longestMs = Math.max(this.longestHoleMs, tailMs > MAX_FRAME_GAP_MS ? tailMs : 0);
+		// Too much of the lap would be invented by the resampling.
+		if (holeMs > summary.lapTimeMs * MAX_HOLE_SHARE || longestMs > MAX_HOLE_MS) {
 			return null;
 		}
 		const scale = lapDistanceScale(
@@ -117,11 +135,18 @@ export class LapRecorder {
 			? (this.tyreTempSum.map(sum => sum / this.tyreTempCount) as TWheelTuple<number>)
 			: null;
 
+		const holes: [number, number][] = this.holes.map(([from, to]) => [
+			from * scale,
+			to * scale,
+		]);
+		if (tailMs > MAX_FRAME_GAP_MS) holes.push([distance[last], grid[grid.length - 1]]);
+
 		return {
 			...summary,
 			step: LAP_GRID_STEP_M,
 			distanceScale: scale,
 			distance: grid,
+			holes,
 			channels,
 			tyreTempAvg,
 			tyreWearEnd: this.tyreWearEnd,

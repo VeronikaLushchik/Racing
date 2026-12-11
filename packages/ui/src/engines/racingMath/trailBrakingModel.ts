@@ -1,6 +1,6 @@
 import type { TLapRecord } from '../../modules/telemetry/lapTypings';
 
-import { cornerSegments, findCorners } from './ghostLapModel';
+import { cornerSegments, cornerWindow, findCorners, hasHoleIn } from './ghostLapModel';
 
 /*
  * Trail braking: carrying some brake past the turn-in point and easing it off towards the apex.
@@ -163,11 +163,15 @@ export const buildTrailBraking = (
 	const rows: TCornerTrail[] = [];
 	corners.forEach((corner, n) => {
 		const segment = segments[n];
+		// A brake release the recording lost cannot be judged.
+		const [from, to] = cornerWindow(corner.index, segment, best.step);
+		if (hasHoleIn(best, from, to)) return;
 		const metrics = measureTrail(best, corner.index, segment);
 		if (!metrics) return;
-		const times = laps.map(record => segmentTimeS(record, segment));
+		const whole = laps.filter(record => !hasHoleIn(record, from, to));
+		const times = whole.map(record => segmentTimeS(record, segment));
 		const fastestIndex = times.indexOf(Math.min(...times));
-		const fastestLap = laps[fastestIndex];
+		const fastestLap = whole[fastestIndex] ?? best;
 		const fastestMetrics =
 			fastestLap === best ? null : measureTrail(fastestLap, corner.index, segment);
 		rows.push({

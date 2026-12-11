@@ -31,7 +31,7 @@ export const MAX_COACH_NOTES = 4;
 export const MIN_COACH_CORNER_S = 0.1;
 
 const insightOf = (insight: TCornerInsight | null): TCornerInsight | null =>
-	insight && insight.kind !== 'similar' ? insight : null;
+	insight && insight.kind !== 'similar' && insight.kind !== 'missingData' ? insight : null;
 
 export const buildCoachNotes = (report: TSessionReport): TCoachNote[] => {
 	const notes: TCoachNote[] = [];

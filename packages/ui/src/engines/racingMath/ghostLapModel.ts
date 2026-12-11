@@ -20,7 +20,8 @@ export type TCornerInsightKind =
 	| 'earlyThrottle'
 	| 'slowerSameInputs'
 	| 'fasterSameInputs'
-	| 'similar';
+	| 'similar'
+	| 'missingData';
 
 export interface TCornerInsight {
 	kind: TCornerInsightKind;
@@ -146,6 +147,30 @@ export const findCorners = (speed: ArrayLike<number>, step: number): TCorner[] =
 		minSpeed: speed[index],
 	}));
 };
+
+/** Whether the recording lost frames anywhere in grid indices [from, to) of the lap. */
+export const hasHoleIn = (
+	lap: Pick<TLapRecord, 'step' | 'holes'>,
+	from: number,
+	to: number,
+): boolean =>
+	(lap.holes ?? []).some(([start, end]) => start < to * lap.step && end > from * lap.step);
+
+/** Braking for a corner starts at most this far before its apex, m. */
+const CORNER_ENTRY_M = 250;
+
+/**
+ * The part of a corner's segment its brake point, apex and exit speed come from, as grid
+ * indices [from, to): a hole elsewhere in the segment (on the straight) does not matter.
+ */
+export const cornerWindow = (
+	apexIndex: number,
+	segment: [number, number],
+	step: number,
+): [number, number] => [
+	Math.max(segment[0], apexIndex - Math.round(CORNER_ENTRY_M / step)),
+	Math.min(segment[1], apexIndex + Math.round((EXIT_OFFSET_M + APEX_WINDOW_M) / step) + 1),
+];
 
 /** Index ranges [start, end) of each corner's segment: from midway after the previous apex. */
 export const cornerSegments = (corners: TCorner[], length: number): [number, number][] =>
@@ -308,6 +333,9 @@ export const compareLaps = (
 		const segment = segments[n];
 		const a = measureCorner(reference, corner.index, segment);
 		const b = measureCorner(compare, corner.index, segment);
+		// A corner the recording lost part of has no brake point or apex to compare.
+		const [from, to] = cornerWindow(corner.index, segment, reference.step);
+		const isMissing = hasHoleIn(reference, from, to) || hasHoleIn(compare, from, to);
 
 		const brakePointDeltaM = brakeShift(a.brakePoint, b.brakePoint);
 		const throttlePointDeltaM =
@@ -320,18 +348,20 @@ export const compareLaps = (
 
 		return {
 			corner,
-			brakePointDeltaM,
+			brakePointDeltaM: isMissing ? null : brakePointDeltaM,
 			minSpeedDeltaKmh,
-			throttlePointDeltaM,
+			throttlePointDeltaM: isMissing ? null : throttlePointDeltaM,
 			exitSpeedDeltaKmh,
 			timeDeltaS,
-			insight: describeCorner(
-				brakePointDeltaM,
-				minSpeedDeltaKmh,
-				throttlePointDeltaM,
-				exitSpeedDeltaKmh,
-				timeDeltaS,
-			),
+			insight: isMissing
+				? { kind: 'missingData', args: [] }
+				: describeCorner(
+						brakePointDeltaM,
+						minSpeedDeltaKmh,
+						throttlePointDeltaM,
+						exitSpeedDeltaKmh,
+						timeDeltaS,
+					),
 		};
 	});
 };

@@ -30,6 +30,11 @@ export interface TLapRecord {
 	distanceScale: number;
 	/** Distance of each grid point, m. */
 	distance: Float32Array;
+	/**
+	 * Stretches of the lap with no frames, [from, to] in m on the grid: the recording lost them,
+	 * and the grid there is drawn straight across. Corner analysis skips a corner that has one.
+	 */
+	holes?: [number, number][];
 	channels: Record<TLapChannel, Float32Array>;
 	/** Mean tyre temperature over the lap, °C. */
 	tyreTempAvg: TWheelTuple<number> | null;
