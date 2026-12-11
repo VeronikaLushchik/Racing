@@ -151,3 +151,27 @@ test('lap distance is stretched to the track length, tail included', () => {
 	assert.equal(lapDistanceScale(short, null), 1);
 	assert.equal(lapDistanceScale({ ...end, lastDistance: 700 }, 1000), 1);
 });
+
+test('a brake dab after the main stop is not the brake point', () => {
+	const { findBrakePoint, brakeShift } = require(`${base}/ghostLapModel`);
+	// Vlad's lap 22 at the second corner: full stop from 1320 m, released by 1390 m, then 0.13
+	// of pedal at 1420 m. Lap 14 braked from 1320 m in one go.
+	const step = 2;
+	const stop = new Float32Array(900);
+	for (let d = 1320; d <= 1384; d += step) stop[d / step] = d < 1370 ? 1 : 0.3;
+	const dab = Float32Array.from(stop);
+	for (let d = 1416; d <= 1424; d += step) dab[d / step] = 0.13;
+	assert.equal(findBrakePoint(stop, 600, 826, step) * step, 1320);
+	assert.equal(findBrakePoint(dab, 600, 826, step) * step, 1320);
+	// A short release inside one stop does not split it.
+	const pumped = Float32Array.from(stop);
+	pumped[1340 / step] = 0;
+	pumped[1342 / step] = 0;
+	assert.equal(findBrakePoint(pumped, 600, 826, step) * step, 1320);
+	// Only a dab: that is the brake point.
+	const light = new Float32Array(900);
+	light[1420 / step] = 0.15;
+	assert.equal(findBrakePoint(light, 600, 826, step) * step, 1420);
+	assert.equal(brakeShift(1320, 1330), 10);
+	assert.equal(brakeShift(1320, 1420), null);
+});

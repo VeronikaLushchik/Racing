@@ -55,6 +55,15 @@ const SMOOTH_POINTS = 3;
 const MIN_SPEED_DROP_KMH = 12;
 const MIN_CORNER_GAP_M = 120;
 const BRAKE_ON = 0.1;
+/** A brake zone that reaches this much pedal is a stop, not a dab. */
+const BRAKE_FIRM = 0.3;
+/** A release shorter than this does not end a brake zone, m. */
+const BRAKE_GAP_M = 6;
+/**
+ * Brake points this far apart on the same corner are two ways of taking it (a dab, a lift), not
+ * the same stop moved: no "brakes N m later" sentence is made of them, m.
+ */
+export const MAX_BRAKE_SHIFT_M = 60;
 const BRAKE_SEARCH_M = 400;
 const FULL_THROTTLE = 0.9;
 const APEX_WINDOW_M = 40;
@@ -148,6 +157,37 @@ export const cornerSegments = (corners: TCorner[], length: number): [number, num
 		return [start, end];
 	});
 
+/**
+ * Where the braking for a corner starts: the beginning of the last firm brake zone before the
+ * apex. A dab of the brake between the main stop and the apex (on Vlad's lap 22, 0.13 of pedal
+ * 100 m after a full stop that began at the same place as every other lap) used to be taken
+ * as the brake point and turned into "brakes 98 m earlier". Short releases inside one zone are
+ * bridged, and zones that never reach BRAKE_FIRM count only when the corner has no firm one.
+ */
+export const findBrakePoint = (
+	brake: ArrayLike<number>,
+	from: number,
+	apex: number,
+	step: number,
+): number | null => {
+	const zones: { start: number; peak: number }[] = [];
+	const bridge = Math.max(1, Math.round(BRAKE_GAP_M / step));
+	let gap = Infinity;
+	for (let i = Math.max(0, from); i <= Math.min(apex, brake.length - 1); i += 1) {
+		if (brake[i] >= BRAKE_ON) {
+			if (gap > bridge || zones.length === 0) zones.push({ start: i, peak: brake[i] });
+			const zone = zones[zones.length - 1];
+			zone.peak = Math.max(zone.peak, brake[i]);
+			gap = 0;
+		} else {
+			gap += 1;
+		}
+	}
+	const firm = zones.filter(zone => zone.peak >= BRAKE_FIRM);
+	const chosen = (firm.length ? firm : zones)[(firm.length ? firm : zones).length - 1];
+	return chosen ? chosen.start : null;
+};
+
 /** Brake point, apex speed, full-throttle point and exit speed of one lap at one corner. */
 export const measureCorner = (
 	lap: Pick<TLapRecord, 'step' | 'channels'>,
@@ -165,15 +205,8 @@ export const measureCorner = (
 		Math.min(last, apexIndex + windowPoints),
 	);
 
-	let brakePoint: number | null = null;
 	const searchFrom = Math.max(segment[0], apex - Math.round(BRAKE_SEARCH_M / step));
-	for (let i = apex; i >= searchFrom; i -= 1) {
-		if (brake[i] >= BRAKE_ON) {
-			brakePoint = i;
-		} else if (brakePoint !== null) {
-			break;
-		}
-	}
+	const brakePoint = findBrakePoint(brake, searchFrom, apex, step);
 
 	let throttlePoint: number | null = null;
 	for (let i = apex; i <= last; i += 1) {
@@ -207,6 +240,13 @@ export const buildDeltaSeries = (
 };
 
 const round = (value: number): number => Math.round(Math.abs(value));
+
+/** How much later `compare` brakes than `reference`, m; null when the two cannot be compared. */
+export const brakeShift = (reference: number | null, compare: number | null): number | null => {
+	if (reference === null || compare === null) return null;
+	const shift = compare - reference;
+	return Math.abs(shift) <= MAX_BRAKE_SHIFT_M ? shift : null;
+};
 
 /** The single most telling difference in a corner, as a translation-ready insight. */
 export const describeCorner = (
@@ -269,8 +309,7 @@ export const compareLaps = (
 		const a = measureCorner(reference, corner.index, segment);
 		const b = measureCorner(compare, corner.index, segment);
 
-		const brakePointDeltaM =
-			a.brakePoint !== null && b.brakePoint !== null ? b.brakePoint - a.brakePoint : null;
+		const brakePointDeltaM = brakeShift(a.brakePoint, b.brakePoint);
 		const throttlePointDeltaM =
 			a.throttlePoint !== null && b.throttlePoint !== null
 				? b.throttlePoint - a.throttlePoint

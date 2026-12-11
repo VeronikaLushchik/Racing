@@ -4,6 +4,13 @@ import { TLapSummary, TTelemetryFrame } from '@racing/shared';
 export const MIN_LAP_MS = 20000;
 /** No circuit is shorter than this, m. */
 export const MIN_LAP_M = 400;
+/** A lap that starts further than this past the line was not timed from the line, m. */
+export const MAX_START_GAP_M = 50;
+/**
+ * Share of the track length a lap has to cover. GT7's standing or rolling start begins 3% short
+ * of a lap on Vlad's track (3 800 of 3 918 m), so the bar sits above that.
+ */
+export const FULL_LAP_SHARE = 0.98;
 
 /**
  * Builds lap summaries for sources that only stream frames (GT7, mock).
@@ -31,12 +38,25 @@ export class LapTracker {
 		this.isCut = true;
 	}
 
-	/** Feeds a frame; returns the summary of the lap that just ended, if any. */
-	push(frame: TTelemetryFrame, lastLapTimeMs?: number | null): TLapSummary | null {
+	/**
+	 * Feeds a frame; returns the summary of the lap that just ended, if any. `isAbandoned` says
+	 * the lap counter moved without the car crossing the line (a restart): that lap was never
+	 * finished, so it has no time and no summary.
+	 */
+	push(
+		frame: TTelemetryFrame,
+		lastLapTimeMs?: number | null,
+		isAbandoned = false,
+	): TLapSummary | null {
 		const previous = this.lastFrame;
 		this.lastFrame = frame;
 
 		if (this.currentLap === -1) {
+			this.startLap(frame);
+			return null;
+		}
+
+		if (frame.lap !== this.currentLap && isAbandoned) {
 			this.startLap(frame);
 			return null;
 		}
@@ -82,13 +102,15 @@ export class LapTracker {
 				sectorsMs.push(bounds[i + 1] - bounds[i]);
 			}
 		}
-		// A lap counts only if we saw it from the line to (nearly) the line again. Without a track
+		// A lap counts only if we saw it from the line to the line again. Without a track
 		// length, at least it has to be long enough to be a lap at all.
-		const isLongEnough =
-			lapTimeMs >= MIN_LAP_MS && lastFrame.lapDistance - this.lapStartDistance >= MIN_LAP_M;
+		const covered = lastFrame.lapDistance - this.lapStartDistance;
+		const isLongEnough = lapTimeMs >= MIN_LAP_MS && covered >= MIN_LAP_M;
 		const isComplete = this.trackLength
-			? this.lapStartDistance < this.trackLength * 0.05 &&
-				lastFrame.lapDistance > this.trackLength * 0.9
+			? isLongEnough &&
+				this.lapStartDistance <= MAX_START_GAP_M &&
+				lastFrame.lapDistance >= this.trackLength * FULL_LAP_SHARE &&
+				covered >= this.trackLength * FULL_LAP_SHARE
 			: isLongEnough;
 
 		return {

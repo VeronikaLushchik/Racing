@@ -3,6 +3,7 @@ import dgram from 'dgram';
 import { GT7_RECEIVE_PORT, GT7_SEND_PORT, TSourceOptions } from '@racing/shared';
 
 import { LapTracker, MIN_LAP_MS } from '../../pipeline/lapTracker';
+import { TPathPoint, TrackPath } from '../../pipeline/trackPath';
 import { TSourceSink, TTelemetrySource } from '../sourceTypings';
 import { GT7_HEARTBEAT_INTERVAL_MS, GT7_HEARTBEATS, GT7_SILENCE_TIMEOUT_MS } from './gt7Constants';
 import { Gt7Normalizer } from './gt7Normalizer';
@@ -12,6 +13,8 @@ import { decryptGt7Any, parseGt7, TGt7Packet } from './gt7Packet';
 const HEARTBEAT = 'B' as const;
 /** A lap this far off the learnt track length does not belong to that track. */
 const TRACK_CHANGE_SHARE = 0.15;
+/** Enough points for a 30-minute lap at 60 packets a second. */
+const MAX_LAP_POINTS = 120000;
 
 /** Live Gran Turismo 7 telemetry from a PlayStation in the same local network. */
 export class Gt7Source implements TTelemetrySource {
@@ -71,14 +74,24 @@ export class Gt7Source implements TTelemetrySource {
 		this.socket = null;
 	}
 
-	/** Starts with a known track length (an import learns it in a first pass). */
-	presetTrackLength(trackLength: number): void {
-		this.trackLength = trackLength;
-		this.lapTracker = new LapTracker(trackLength);
+	/** Starts with a known track (an import learns it in a first pass). */
+	presetTrack(path: TrackPath): void {
+		this.setTrack(path);
 	}
 
 	get learntTrackLength(): number | null {
 		return this.trackLength;
+	}
+
+	get learntTrackPath(): TrackPath | null {
+		return this.trackPath;
+	}
+
+	private setTrack(path: TrackPath | null): void {
+		this.trackPath = path;
+		this.trackLength = path ? Math.round(path.length) : null;
+		this.lapTracker = new LapTracker(this.trackLength);
+		this.normalizer.setTrackPath(path);
 	}
 
 	/** Announces the session as it stands (the live source does it on start). */
@@ -170,47 +183,83 @@ export class Gt7Source implements TTelemetrySource {
 			this.sink.status('streaming', null);
 		}
 
+		// A load in the middle of a lap that goes on with the same lap counter is a rewind: the
+		// car is put back somewhere, so the lap was not driven as timed.
+		if (packet.isLoading && packet.currentLap === this.rawLap && this.rawLap >= 1) {
+			this.lapTracker.markInvalid();
+			this.isLapClean = false;
+		}
+
 		const frame = this.normalizer.push(packet, this.lastPacketAt);
 		if (!frame) return;
 		this.updateMeta(packet);
 		this.sink.frame(frame);
+		if (this.normalizer.takeJump() && packet.currentLap === this.rawLap) {
+			this.lapTracker.markInvalid();
+			this.isLapClean = false;
+		}
 
-		const lap = this.lapTracker.push(frame, packet.lastLapMs);
+		const previousRaw = this.rawLap;
+		const isLapChange = packet.currentLap !== previousRaw;
+		// Only the counter going up by one means the car crossed the line. Back to 0 or to 1 is a
+		// restart: the lap in progress was never finished, and its time so far is not a lap time.
+		const isAdvance = isLapChange && previousRaw >= 1 && packet.currentLap === previousRaw + 1;
+		const officialMs = isAdvance && packet.lastLapMs > 0 ? packet.lastLapMs : null;
+		const lap = this.lapTracker.push(frame, officialMs, isLapChange && !isAdvance);
 		if (lap && this.checkTrackChange(lap.lapTimeMs)) {
 			this.resetSession();
 			this.emitSession();
 			this.lapTracker.push(frame);
 		} else if (lap) {
 			this.sink.lap(lap);
-			// The track length comes from two laps in a row that agree: one lap alone may have
-			// been joined midway, and a restart is not a lap at all.
-			if (this.trackLength === null && lap.isValid && this.lastLapDistance) {
-				const previous = this.validLapDistance;
-				this.validLapDistance = this.lastLapDistance;
-				if (previous && Math.abs(previous - this.lastLapDistance) <= previous * 0.03) {
-					this.trackLength = Math.round((previous + this.lastLapDistance) / 2);
-					this.lapTracker = new LapTracker(this.trackLength);
+			// The track is learnt from the first lap driven from the line to the line without a
+			// rewind: the first lap of a run starts wherever GT7 puts the car, not on the line.
+			if (
+				!this.trackPath &&
+				this.isLapClean &&
+				this.lapStartedOnLine &&
+				lap.lapTimeMs >= MIN_LAP_MS
+			) {
+				const path = TrackPath.fromLap(this.lapPoints);
+				if (path) {
+					this.setTrack(path);
 					this.lapTracker.push(frame);
 					this.emitSession();
 				}
 			}
 		}
+		if (isLapChange) {
+			this.rawLap = packet.currentLap;
+			this.lapStartedOnLine = isAdvance;
+			this.isLapClean = true;
+			this.lapPoints = [];
+		}
+		if (!this.trackPath && this.lapPoints.length < MAX_LAP_POINTS) {
+			this.lapPoints.push({ x: frame.x, z: frame.z });
+		}
 		this.lastLapDistance = frame.lapDistance;
 	}
 
+	private trackPath: TrackPath | null = null;
+	/** GT7's own lap counter as the last packet had it. */
+	private rawLap = -1;
+	/** The lap in progress began by crossing the line (not by a start or a restart). */
+	private lapStartedOnLine = false;
+	/** No rewind or teleport in the lap in progress. */
+	private isLapClean = true;
+	/** Where the car went in the lap in progress, until the track is known. */
+	private lapPoints: TPathPoint[] = [];
 	private lastLapDistance: number | null = null;
-	private validLapDistance: number | null = null;
 	/** Laps in a row whose length did not match the learnt track length. */
 	private lengthMismatches = 0;
 
-	/** Forgets the car's laps and the track length: a new car or a new track. */
+	/** Forgets the car's laps and the track: a new car or a new track. */
 	private resetSession(): void {
 		this.sessionId = `gt7-${Date.now()}`;
-		this.trackLength = null;
-		this.lapTracker = new LapTracker(null);
+		this.setTrack(null);
 		this.lastLapDistance = null;
-		this.validLapDistance = null;
 		this.lengthMismatches = 0;
+		this.lapPoints = [];
 	}
 
 	/**

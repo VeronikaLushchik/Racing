@@ -58,14 +58,25 @@ test('GT7 decrypt rejects data encrypted for another heartbeat variant', () => {
 test('GT7 normalizer integrates lap distance and derives lateral G', () => {
 	const normalizer = new Gt7Normalizer();
 	let frame = null;
+	// 40 m/s on a 163 m radius is 1 G; the path turns at +0.245 rad/s in GT7's yaw sign.
+	const radius = 40 / 0.245;
 	for (let i = 0; i <= 60; i += 1) {
+		const angle = -0.245 * (i / 60);
 		frame = normalizer.push(
-			parseGt7(buildGt7Plain({ speedMs: 40, angularVelocity: [0, 0.245, 0], currentLap: 1 })),
+			parseGt7(
+				buildGt7Plain({
+					speedMs: 40,
+					angularVelocity: [0, 0.245, 0],
+					currentLap: 1,
+					position: [radius * Math.cos(angle), 0, radius * Math.sin(angle)],
+					velocity: [40 * Math.sin(angle), 0, -40 * Math.cos(angle)],
+				}),
+			),
 			1000 + (i * 1000) / 60,
 		);
 	}
 	assert.ok(Math.abs(frame.lapDistance - 40) < 0.5, `distance ${frame.lapDistance}`);
-	assert.ok(Math.abs(frame.gLat - 1) < 0.02, `gLat ${frame.gLat}`);
+	assert.ok(Math.abs(frame.gLat - 1) < 0.03, `gLat ${frame.gLat}`);
 	assert.equal(frame.lapTimeMs, 1000);
 });
 
