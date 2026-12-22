@@ -529,9 +529,11 @@
 	<entry key="setup.advice.rearTyresSaturate.title">Rear tyres reach their limit first</entry>
 	<entry key="setup.advice.rearTyresSaturate.why">The tyre model shows the rears past their peak slip angle more often than the fronts: limit oversteer.</entry>
 	<entry key="setup.model.title">Vehicle model</entry>
+	<entry key="setup.model.level.motion">No steering: this source sends no steering, so there is no balance figure. The model reads what the car's motion shows: body slip, roll and pitch.</entry>
 	<entry key="setup.model.level.steering">Steady-state bicycle model: this source has steering and lateral G only.</entry>
 	<entry key="setup.model.level.dynamic">Dynamic bicycle model: yaw rate adds how fast the car answers the wheel.</entry>
 	<entry key="setup.model.level.full">Full data: slip angles and tyre loads drive a tyre model per axle.</entry>
+	<entry key="setup.model.badge.motion">Car motion</entry>
 	<entry key="setup.model.badge.steering">Steady bicycle</entry>
 	<entry key="setup.model.badge.dynamic">Dynamic bicycle</entry>
 	<entry key="setup.model.badge.full">Tyre model</entry>
@@ -604,6 +606,7 @@
 	<entry key="analyst.cornerCell">{0} s through the corner, apex {1} km/h</entry>
 	<entry key="analyst.cornerBest">Fastest</entry>
 	<entry key="report.finding.trailStraight">In {0} you finish braking before turning in. Keep a little brake as you turn in and ease it off towards the apex: the front tyres stay loaded and the car turns better.</entry>
+	<entry key="report.finding.trailEarly">In {0} the brake is off well before the apex and the car rolls to it. Brake a little later or keep a light brake further in: that time is spent coasting.</entry>
 	<entry key="report.finding.trailAbrupt">In {0} you come off the brake in one step. Release it gradually towards the apex so the car does not pitch back and lose front grip.</entry>
 	<entry key="report.finding.trailOver">In {0} you are still braking past the apex. Release earlier and let the car roll through the apex: braking there costs exit speed.</entry>
 	<entry key="report.finding.shiftEarly">{0}% of your full-throttle upshifts come before {1} rpm, well short of the shift light. Hold the gear until the lights: an early shift drops the car out of its power band.</entry>
@@ -625,6 +628,7 @@
 	<entry key="trail.fastestCell">Lap {0}, −{1} s: brake off {2}, {3}% while turning</entry>
 	<entry key="trail.bestHere">This lap is the fastest here</entry>
 	<entry key="trail.verdict.straightLine">Braking ends before turn-in. Carry some brake into the corner and ease it off towards the apex.</entry>
+	<entry key="trail.verdict.earlyRelease">The brake is off well before the apex and the car coasts to it. Brake later or keep a light brake deeper into the corner.</entry>
 	<entry key="trail.verdict.abruptRelease">The brake comes off in one step. Release it gradually towards the apex.</entry>
 	<entry key="trail.verdict.overTrail">Still braking past the apex. Release earlier and roll through the apex.</entry>
 	<entry key="trail.verdict.good">Good trail braking: the brake fades out towards the apex.</entry>
@@ -792,7 +796,7 @@
 	<entry key="print.axis.delta">Delta, s</entry>
 	<entry key="print.axis.distance">Distance, m</entry>
 	<entry key="print.col.fuel">Fuel, L</entry>
-	<entry key="print.col.tyreTemp">Tyres, °C</entry>
+	<entry key="print.col.tyreTemp">Tyres F / R, °C</entry>
 	<entry key="print.refuel">refuel</entry>
 	<entry key="print.col.wear">Wear</entry>
 	<entry key="print.setupNoSheet">No setup sheet was entered, so the advice gives a direction only. Copy the setup into Car → Setup sheet for exact values.</entry>

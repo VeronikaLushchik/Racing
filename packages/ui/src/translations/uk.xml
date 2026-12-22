@@ -529,9 +529,11 @@
 	<entry key="setup.advice.rearTyresSaturate.title">Задні шини першими виходять на межу</entry>
 	<entry key="setup.advice.rearTyresSaturate.why">Модель шин показує, що задні частіше за передні заходять за піковий кут ковзання: надлишкова повертаність на межі.</entry>
 	<entry key="setup.model.title">Модель автомобіля</entry>
+	<entry key="setup.model.level.motion">Без керма: джерело не дає кермо, тому баланс не рахується. Модель бере те, що видно з руху авто: кут ковзання кузова, крен і тангаж.</entry>
 	<entry key="setup.model.level.steering">Стаціонарна bicycle model: джерело дає тільки кермо і бічне G.</entry>
 	<entry key="setup.model.level.dynamic">Динамічна bicycle model: кутова швидкість показує, як швидко машина відповідає на кермо.</entry>
 	<entry key="setup.model.level.full">Повні дані: кути ковзання і навантаження на шини дають модель шин для кожної осі.</entry>
+	<entry key="setup.model.badge.motion">Рух авто</entry>
 	<entry key="setup.model.badge.steering">Стаціонарна</entry>
 	<entry key="setup.model.badge.dynamic">Динамічна</entry>
 	<entry key="setup.model.badge.full">Модель шин</entry>
@@ -604,6 +606,7 @@
 	<entry key="analyst.cornerCell">{0} с у повороті, апекс {1} км/год</entry>
 	<entry key="analyst.cornerBest">Найшвидше</entry>
 	<entry key="report.finding.trailStraight">У {0} ви закінчуєте гальмувати до входу в поворот. Залишайте трохи гальма на вході й відпускайте його поступово до апексу: передні шини залишаються навантаженими, і авто краще повертає.</entry>
+	<entry key="report.finding.trailEarly">У {0} гальмо відпущене задовго до апексу, і авто до нього котиться накатом. Гальмуйте трохи пізніше або тримайте легке гальмо глибше в поворот: цей час іде на накат.</entry>
 	<entry key="report.finding.trailAbrupt">У {0} ви відпускаєте гальмо одним рухом. Відпускайте поступово до апексу, щоб авто не розвантажувало перед і не втрачало зчеплення.</entry>
 	<entry key="report.finding.trailOver">У {0} ви ще гальмуєте після апексу. Відпускайте раніше й дайте авто прокотитися через апекс: гальмо там коштує швидкості на виході.</entry>
 	<entry key="report.finding.shiftEarly">{0}% перемикань угору на повному газі відбуваються до {1} об/хв, задовго до індикатора. Тримайте передачу до вогників: раннє перемикання виводить мотор з діапазону потужності.</entry>
@@ -625,6 +628,7 @@
 	<entry key="trail.fastestCell">Коло {0}, −{1} с: гальмо відпущено {2}, {3}% у повороті</entry>
 	<entry key="trail.bestHere">Це коло тут найшвидше</entry>
 	<entry key="trail.verdict.straightLine">Гальмування закінчується до входу в поворот. Несіть трохи гальма в поворот і відпускайте його поступово до апексу.</entry>
+	<entry key="trail.verdict.earlyRelease">Гальмо відпущене задовго до апексу, авто котиться до нього накатом. Гальмуйте пізніше або тримайте легке гальмо глибше в поворот.</entry>
 	<entry key="trail.verdict.abruptRelease">Гальмо відпускається одним рухом. Відпускайте поступово до апексу.</entry>
 	<entry key="trail.verdict.overTrail">Гальмування триває після апексу. Відпускайте раніше й прокочуйте апекс.</entry>
 	<entry key="trail.verdict.good">Гарний трейлбрейкінг: гальмо поступово зникає до апексу.</entry>
@@ -792,7 +796,7 @@
 	<entry key="print.axis.delta">Дельта, с</entry>
 	<entry key="print.axis.distance">Дистанція, м</entry>
 	<entry key="print.col.fuel">Паливо, л</entry>
-	<entry key="print.col.tyreTemp">Шини, °C</entry>
+	<entry key="print.col.tyreTemp">Шини П / З, °C</entry>
 	<entry key="print.refuel">дозаправка</entry>
 	<entry key="print.col.wear">Знос</entry>
 	<entry key="print.setupNoSheet">Налаштування не введено, тому поради дають лише напрямок. Перенеси сетап у «Авто → Налаштування», щоб отримати точні значення.</entry>

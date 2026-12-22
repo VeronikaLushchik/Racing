@@ -175,6 +175,14 @@ test('brake points that move lap to lap are flagged', () => {
 	assert.match(finding.args[0], /T1/);
 });
 
+test('one missed brake point is not a spread of brake points', () => {
+	// Vlad's T1: four laps within 4 m of each other, one 88 m early.
+	const laps = [0, 2, 0, 4, -88].map((shift, i) => makeLap(i + 1, { brakeLaterM: { 0: shift } }));
+	const result = report(laps);
+	assert.ok(result.corners[0].brakeSpreadM < 5, `spread ${result.corners[0].brakeSpreadM}`);
+	assert.ok(!result.findings.some(item => item.id === 'brakeSpread'));
+});
+
 test('a falling pace trend is reported', () => {
 	const laps = [0, 1, 2, 3, 4].map(i => makeLap(i + 1, { slowKmh: i * 1.5 }));
 	const result = report(laps);

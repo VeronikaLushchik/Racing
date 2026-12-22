@@ -26,9 +26,10 @@ test('GT7 attitude: body slip is positive when the car travels right of its nose
 	const attitude = new Gt7Attitude();
 	const yaw = 0.3;
 	for (let i = 0; i < 40; i += 1) attitude.push(packetAt({ yaw, travel: yaw }));
-	// The right of the nose, in the map's frame, is (−fz, fx): a smaller angle here.
-	const right = attitude.push(packetAt({ yaw, travel: yaw - 5 * DEG }));
-	const left = attitude.push(packetAt({ yaw, travel: yaw + 5 * DEG }));
+	// The right of the nose, in the map's frame, is (fz, −fx), the side gLat is positive to:
+	// a larger angle here.
+	const right = attitude.push(packetAt({ yaw, travel: yaw + 5 * DEG }));
+	const left = attitude.push(packetAt({ yaw, travel: yaw - 5 * DEG }));
 	assert.ok(Math.abs(right.bodySlip - 5) < 0.2, `right ${right.bodySlip}`);
 	assert.ok(Math.abs(left.bodySlip + 5) < 0.2, `left ${left.bodySlip}`);
 	assert.ok(Math.abs(right.roll) < 0.1 && Math.abs(right.pitch) < 0.1);
@@ -38,10 +39,10 @@ test('GT7 attitude: a road tilted to the right of travel is a positive bank', ()
 	const attitude = new Gt7Attitude();
 	const yaw = 0.001;
 	for (let i = 0; i < 40; i += 1) attitude.push(packetAt({ yaw, travel: yaw }));
-	// Nose along +Z, right of it is (−1, 0, 0) in x.
+	// Nose along +Z, right of it is (1, 0, 0) in x.
 	const bank = 4 * DEG;
 	const result = attitude.push(
-		packetAt({ yaw, travel: yaw, roadPlane: [-Math.sin(bank), Math.cos(bank), 0] }),
+		packetAt({ yaw, travel: yaw, roadPlane: [Math.sin(bank), Math.cos(bank), 0] }),
 	);
 	assert.ok(Math.abs(result.roadBank - 4) < 0.2, `bank ${result.roadBank}`);
 	assert.ok(Math.abs(result.roadGrade) < 0.2);

@@ -65,6 +65,8 @@ export const SHIFT_EARLY_SHARE = 0.4;
 export const LIMITER_SHARE = 0.05;
 /** Improvements listed in the report. */
 const MAX_IMPROVEMENTS = 6;
+/** Median absolute deviation to standard deviation for normal scatter. */
+const MAD_TO_SIGMA = 1.4826;
 
 export interface TReportLap {
 	lap: number;
@@ -107,9 +109,9 @@ export interface TCornerStats {
 	bestLapLossS: number;
 	/** Average time lost to the fastest version over the clean laps, s. */
 	meanLossS: number;
-	/** Standard deviation of the brake point, m; null when the corner is taken flat. */
+	/** Spread of the brake point (robust, see robustSpread), m; null when taken flat. */
 	brakeSpreadM: number | null;
-	/** Standard deviation of the minimum speed, km/h. */
+	/** Spread of the minimum speed (robust, see robustSpread), km/h. */
 	apexSpreadKmh: number;
 	bestApexKmh: number;
 	meanApexKmh: number;
@@ -127,6 +129,7 @@ export type TDrivingFindingId =
 	| 'fading'
 	| 'trackLimits'
 	| 'trailStraight'
+	| 'trailEarly'
 	| 'trailAbrupt'
 	| 'trailOver'
 	| 'shiftEarly'
@@ -205,6 +208,25 @@ export interface TSessionReportInput {
 
 const mean = (values: number[]): number =>
 	values.reduce((sum, value) => sum + value, 0) / values.length;
+
+/**
+ * Spread that one bad lap cannot blow up: 1.4826 × the median absolute deviation, which equals
+ * the standard deviation for normal scatter. Brake points of 220, 222, 220, 224 and 308 m (one
+ * missed braking) are a driver who brakes at the same marker, not ±40 m of guessing.
+ */
+const robustSpread = (values: number[]): number => {
+	if (values.length < 2) {
+		return 0;
+	}
+	const middle = median(values);
+	return MAD_TO_SIGMA * median(values.map(value => Math.abs(value - middle)));
+};
+
+const median = (values: number[]): number => {
+	const sorted = [...values].sort((a, b) => a - b);
+	const half = sorted.length >> 1;
+	return sorted.length % 2 ? sorted[half] : (sorted[half - 1] + sorted[half]) / 2;
+};
 
 const stdDev = (values: number[]): number => {
 	if (values.length < 2) {
@@ -316,8 +338,8 @@ const buildCorners = (best: TLapRecord, clean: TLapRecord[]): TCornerStats[] => 
 				bestLap: laps[fastest].lap,
 				bestLapLossS: lossS,
 				meanLossS: mean(times) - times[fastest],
-				brakeSpreadM: brakePoints.length >= 2 ? stdDev(brakePoints) : null,
-				apexSpreadKmh: stdDev(apexes),
+				brakeSpreadM: brakePoints.length >= 2 ? robustSpread(brakePoints) : null,
+				apexSpreadKmh: robustSpread(apexes),
 				bestApexKmh: Math.max(...apexes),
 				meanApexKmh: mean(apexes),
 				insight:
@@ -473,6 +495,9 @@ export const buildSessionReport = (input: TSessionReportInput): TSessionReport |
 	const cornerList = (numbers: number[]): string => numbers.map(n => `T${n}`).join(', ');
 	if (trailBraking?.straightLine.length) {
 		findings.push({ id: 'trailStraight', args: [cornerList(trailBraking.straightLine)] });
+	}
+	if (trailBraking?.earlyRelease.length) {
+		findings.push({ id: 'trailEarly', args: [cornerList(trailBraking.earlyRelease)] });
 	}
 	if (trailBraking?.overTrail.length) {
 		findings.push({ id: 'trailOver', args: [cornerList(trailBraking.overTrail)] });

@@ -14,6 +14,7 @@ export const FINDING_KEYS: Record<TDrivingFindingId, TTranslationKey> = {
 	gearingShort: 'report.finding.gearingShort',
 	gearTooHigh: 'report.finding.gearTooHigh',
 	trailStraight: 'report.finding.trailStraight',
+	trailEarly: 'report.finding.trailEarly',
 	trailAbrupt: 'report.finding.trailAbrupt',
 	trailOver: 'report.finding.trailOver',
 };

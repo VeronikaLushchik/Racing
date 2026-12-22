@@ -19,6 +19,12 @@ const MAX_PACKET_GAP = 30;
 /** Steering angle mapped to full lock (±1). Not in any spec; check against a real wheel. */
 const STEER_FULL_LOCK_RAD = Math.PI / 4;
 
+/**
+ * GT7's "suspension height" grows when the spring is compressed: on real data it rose 20 mm per G
+ * of braking at the front and with downforce at speed. Frames carry heights (lower = closer to
+ * the road), so it is turned around this reference. Only differences mean anything, m.
+ */
+export const GT7_SUSPENSION_REF_M = 0.3;
 const quadOf = (values: number[]): TWheelTuple<number> => values.slice(0, 4) as TWheelTuple<number>;
 
 const RAD_TO_DEG = 180 / Math.PI;
@@ -87,9 +93,12 @@ export class Gt7Attitude {
 		const flat = Math.hypot(forward[0], forward[2]) || 1;
 		const fx = forward[0] / flat;
 		const fz = forward[2] / flat;
-		// Right of travel in the map's frame.
-		const rx = -fz;
-		const rz = fx;
+		// Right of travel in the map's frame, the same right as gLat and the yaw rate. It was
+		// (−fz, fx) before, which on real data put β, roll and bank on the other side: β had the
+		// sign of gLat in 99.9% of corners and the car leaned into every corner, so the rear
+		// slip angle took β off instead of adding it and no step-out was ever seen.
+		const rx = fz;
+		const rz = -fx;
 		const up = rotate(q, [0, 1, 0]);
 		const [nx, ny, nz] = packet.roadPlane;
 		const hasRoad = Number.isFinite(ny) && ny > 0.5;
@@ -161,6 +170,7 @@ export class Gt7Normalizer {
 		if (this.startMs === null) this.startMs = receivedAtMs;
 
 		const clockMs = this.clockOf(packet, receivedAtMs);
+		const previousClockMs = this.lastClockMs;
 		const dt = this.lastClockMs === null ? 0 : (clockMs - this.lastClockMs) / 1000;
 		this.lastClockMs = clockMs;
 
@@ -178,10 +188,12 @@ export class Gt7Normalizer {
 		this.lastPosition = [x, z];
 
 		const isNewLap = packet.currentLap !== this.lap;
+		const previousSpeed = this.lastSpeed;
+		let isAdvance = false;
 		if (isNewLap) {
 			// Crossing the line by driving keeps the place on the path; any other change of the
 			// counter (a restart, the first lap of a run) looks for it again.
-			const isAdvance = this.lap >= 1 && packet.currentLap === this.lap + 1;
+			isAdvance = this.lap >= 1 && packet.currentLap === this.lap + 1;
 			this.pathIndex = isAdvance ? 0 : null;
 			this.lap = packet.currentLap;
 			this.lapStartMs = clockMs;
@@ -207,11 +219,25 @@ export class Gt7Normalizer {
 		this.lastSpeed = packet.speedMs;
 		const body = this.attitude.push(packet);
 
+		const lapDistance = this.distanceOnPath(x, z, isNewLap);
+		if (isAdvance && previousClockMs !== null && this.path) {
+			// The recording lost the packets over the line: the lap started before its first
+			// packet. Back-date the start by the distance already driven, at the average speed,
+			// but not to before the last packet of the previous lap.
+			const speedMs = (packet.speedMs + previousSpeed) / 2;
+			if (speedMs > 1 && lapDistance > 0) {
+				this.lapStartMs = Math.max(
+					previousClockMs,
+					clockMs - (lapDistance / speedMs) * 1000,
+				);
+			}
+		}
+
 		return {
 			t: Math.round(receivedAtMs - this.startMs),
 			lap: Math.max(0, packet.currentLap),
 			lapTimeMs: Math.round(clockMs - this.lapStartMs),
-			lapDistance: this.distanceOnPath(x, z, isNewLap),
+			lapDistance,
 			speed: packet.speedMs * 3.6,
 			rpm: Math.round(packet.rpm),
 			gear: packet.gear === 15 ? 0 : packet.gear,
@@ -240,7 +266,9 @@ export class Gt7Normalizer {
 			wheelSpeeds: quadOf(
 				packet.wheelRps.map((rps, i) => Math.abs(rps) * packet.tyreRadius[i] * 3.6),
 			),
-			suspension: quadOf(packet.suspensionHeight),
+			suspension: quadOf(
+				packet.suspensionHeight.map(travel => GT7_SUSPENSION_REF_M - travel),
+			),
 			waterTemp: packet.waterTemp,
 			oilTemp: packet.oilTemp,
 			bodySlip: body?.bodySlip ?? null,

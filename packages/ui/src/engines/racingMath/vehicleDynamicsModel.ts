@@ -29,7 +29,8 @@ import type { TTelemetryFrame } from '@racing/shared';
 const G = 9.81;
 const RAD_TO_DEG = 180 / Math.PI;
 
-export type TModelLevel = 'steering' | 'dynamic' | 'full';
+/** 'motion': no steering (GT7), so only what the car's motion shows: body slip, attitude. */
+export type TModelLevel = 'motion' | 'steering' | 'dynamic' | 'full';
 
 /** Samples kept per buffer: a few minutes at 60 Hz. */
 const BUFFER_SIZE = 6000;
@@ -50,6 +51,8 @@ export const SOFT_PITCH_MM = 25;
 export const SNAP_BETA_DEG = 3;
 /** CG to rear axle for the rear slip angle from β: half a typical wheelbase, m. */
 const REAR_ARM_M = 1.35;
+/** A platform fit this far the wrong way (the body rising with speed) is noise, mm. */
+const PLATFORM_NOISE_MM = 1;
 /** Track width used to turn height difference into roll angle, m. */
 const TRACK_WIDTH_M = 1.6;
 /** Magic Formula shape factor (slick tyre). */
@@ -290,6 +293,7 @@ export class DynamicsCollector {
 	/** Lateral G comes from a sensor, not from the gyro: sideslip is meaningful. */
 	measuredG = false;
 
+	private hasSteer = false;
 	private hasYaw = false;
 	private hasTyres = false;
 	private last: { t: number; yaw: number; steer: number; speed: number } | null = null;
@@ -321,6 +325,7 @@ export class DynamicsCollector {
 	private readonly cornerRows = new TupleBuffer(5);
 
 	reset(): void {
+		this.hasSteer = false;
 		this.hasYaw = false;
 		this.hasTyres = false;
 		this.last = null;
@@ -344,6 +349,7 @@ export class DynamicsCollector {
 	push(frame: TTelemetryFrame, phase: 'entry' | 'mid' | 'exit'): void {
 		const speedMs = frame.speed / 3.6;
 		const yaw = frame.yawRate ?? null;
+		if (frame.steer !== null) this.hasSteer = true;
 
 		if (yaw !== null && frame.steer !== null) {
 			this.hasYaw = true;
@@ -380,8 +386,9 @@ export class DynamicsCollector {
 			}
 		}
 
-		// β > 0 when the car travels to the right of its nose. Turning right (gLat > 0) the
-		// travel points into the corner, so β·sign(gLat) going negative is the rear sliding out.
+		// β > 0 when the car travels to the right of its nose. Turning right (gLat > 0) at speed
+		// the car travels to the outside of its nose (β < 0), so β·sign(gLat) going more
+		// negative is the rear sliding out.
 		// A car at the limit always runs some rear slip angle, so the step-out is judged against
 		// the body slip the same car holds mid-corner (see summary).
 		const beta = frame.bodySlip ?? null;
@@ -405,8 +412,12 @@ export class DynamicsCollector {
 			if (frame.pitch != null && Math.abs(frame.gLat) < 0.3) {
 				this.attitudePitchRows.push(frame.gLong, frame.pitch - grade);
 			}
-			if (frame.rideHeight != null && Math.abs(frame.gLat) < 0.3) {
-				this.platformRows.push(speedMs * speedMs, frame.gLong, frame.rideHeight);
+			// The four wheel heights first: GT7's body height rises with speed on real data,
+			// which no downforce can do, while its wheel heights drop as they should.
+			const susp = frame.suspension;
+			const height = susp ? (susp[0] + susp[1] + susp[2] + susp[3]) / 4 : frame.rideHeight;
+			if (height != null && Math.abs(frame.gLat) < 0.3) {
+				this.platformRows.push(speedMs * speedMs, frame.gLong, height);
 			}
 		}
 
@@ -561,7 +572,13 @@ export class DynamicsCollector {
 				gradient && gradient.n >= MIN_DYNAMICS_SAMPLES.tyre ? gradient.b : null;
 		}
 
-		const level: TModelLevel = this.hasTyres ? 'full' : this.hasYaw ? 'dynamic' : 'steering';
+		const level: TModelLevel = this.hasTyres
+			? 'full'
+			: this.hasYaw
+				? 'dynamic'
+				: this.hasSteer
+					? 'steering'
+					: 'motion';
 		// The measured body slip angle beats the yaw-rate estimate when the source sends it.
 		const sideslip: TDynamicsEvidence['sideslip'] =
 			this.betaRows.count > 0
@@ -596,12 +613,14 @@ export class DynamicsCollector {
 		const speedOnly = platformFit ? null : fitLine(this.platformRows, 0, 2);
 		const aeroSlope = platformFit ? platformFit.coef[1] : (speedOnly?.b ?? null);
 		const platformSamples = platformFit?.n ?? speedOnly?.n ?? 0;
+		// A body that rises with speed is not downforce at work (GT7's rear rises 8–15 mm by
+		// 200 km/h on real data): no platform figure rather than a "0 mm" that reads as stiff.
+		const dropAt200Mm = aeroSlope === null ? null : -aeroSlope * (200 / 3.6) ** 2 * 1000;
 		const platform =
-			aeroSlope !== null && platformSamples >= MIN_DYNAMICS_SAMPLES.pitch
-				? {
-						samples: platformSamples,
-						dropAt200Mm: Math.max(0, -aeroSlope * (200 / 3.6) ** 2 * 1000),
-					}
+			dropAt200Mm !== null &&
+			dropAt200Mm >= -PLATFORM_NOISE_MM &&
+			platformSamples >= MIN_DYNAMICS_SAMPLES.pitch
+				? { samples: platformSamples, dropAt200Mm: Math.max(0, dropAt200Mm) }
 				: null;
 
 		return {

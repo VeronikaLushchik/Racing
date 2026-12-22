@@ -1,6 +1,7 @@
 import type { EChartsCoreOption } from 'echarts/core';
 
 import { buildDeltaSeries, TCorner } from '~@engines/racingMath/ghostLapModel';
+import { OUTLIER_RATIO } from '~@engines/racingMath/sessionReportModel';
 
 import { TLapRecord } from 'src/modules/telemetry/lapTypings';
 import { TColorScheme } from '~@ui/common/themes';
@@ -12,12 +13,23 @@ interface TTraceLabels {
 	distance: string;
 }
 
-/** The clean lap with the median time: what a normal lap of the session looks like. */
+/**
+ * The clean lap with the median time: what a normal lap of the session looks like. Clean as in
+ * the report's summary (within OUTLIER_RATIO of the best), so a lap 7 s off in traffic does not
+ * pull the median up. The best lap counts towards the median, and is skipped only as the pick.
+ */
 export const medianLap = (records: TLapRecord[], best: TLapRecord): TLapRecord | null => {
 	const clean = records
-		.filter(record => record.isValid && !record.isPitLap && record.lap !== best.lap)
+		.filter(
+			record =>
+				record.isValid &&
+				!record.isPitLap &&
+				record.lapTimeMs <= best.lapTimeMs * OUTLIER_RATIO,
+		)
 		.sort((a, b) => a.lapTimeMs - b.lapTimeMs);
-	return clean.length ? clean[clean.length >> 1] : null;
+	if (clean.length < 2) return null;
+	const middle = clean[(clean.length - 1) >> 1];
+	return middle.lap !== best.lap ? middle : clean[1];
 };
 
 /**

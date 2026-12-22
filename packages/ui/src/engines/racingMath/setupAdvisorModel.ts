@@ -55,8 +55,14 @@ const MIN_STEER = 0.02;
 const ENTRY_BRAKE = 0.05;
 /** Throttle above which a corner sample is "exit". */
 const EXIT_THROTTLE = 0.5;
-/** Wheel slip ratio beyond which a wheel counts as locking or spinning. */
-const SLIP_LIMIT = 0.06;
+/**
+ * Wheel slip that counts as a lock-up under braking. A tyre brakes hardest at 8–15% slip, which
+ * is where ABS (and a good driver) holds it: only beyond that is the wheel locking. GT7 sends no
+ * ABS flag, so a lower limit read every hard stop on its data as locking.
+ */
+const LOCK_SLIP = 0.15;
+/** Wheel slip that counts as wheelspin under power: past the 5–10% a tyre drives best at. */
+const SPIN_SLIP = 0.1;
 const MIN_SLIP_SPEED_KMH = 40;
 /** Speed above which the suspension is watched for bottoming, km/h. */
 const BOTTOMING_SPEED_KMH = 120;
@@ -442,12 +448,12 @@ export class SetupEvidenceCollector {
 			const isTc = (frame.tcActive ?? 0) >= AID_ON;
 			if (frame.brake >= 0.3) {
 				this.braking.samples += 1;
-				if (!isAbs && front <= -SLIP_LIMIT) this.braking.front += 1;
-				if (!isAbs && rear <= -SLIP_LIMIT) this.braking.rear += 1;
+				if (!isAbs && front <= -LOCK_SLIP) this.braking.front += 1;
+				if (!isAbs && rear <= -LOCK_SLIP) this.braking.rear += 1;
 			} else if (frame.throttle >= EXIT_THROTTLE) {
 				this.traction.samples += 1;
-				if (!isTc && Math.max(slip[0], slip[1]) >= SLIP_LIMIT) this.traction.front += 1;
-				if (!isTc && Math.max(slip[2], slip[3]) >= SLIP_LIMIT) this.traction.rear += 1;
+				if (!isTc && Math.max(slip[0], slip[1]) >= SPIN_SLIP) this.traction.front += 1;
+				if (!isTc && Math.max(slip[2], slip[3]) >= SPIN_SLIP) this.traction.rear += 1;
 			}
 		}
 
@@ -1187,7 +1193,6 @@ export const adviseSetup = (
 	const { tyres } = evidence;
 	if (tyres && tyres.samples >= MIN_SAMPLES.tyres) {
 		const gap = tyres.front - tyres.rear;
-		const average = (tyres.front + tyres.rear) / 2;
 		const window = context.tyreWindowC;
 		if (gap >= TYRE_BALANCE_C) {
 			add(
@@ -1208,14 +1213,18 @@ export const adviseSetup = (
 				MIN_SAMPLES.tyres,
 			);
 		}
-		if (average < window.min) {
-			add('tyresCold', 'celsius', average, 1 + (window.min - average) / 10, tyres.samples, 0);
-		} else if (average > window.max) {
+		// Hot fronts and cold rears are a balance problem (above), not cold tyres: the axle
+		// average of 90 and 69 °C is under an 80 °C window while the fronts are well in it.
+		const coolest = Math.min(tyres.front, tyres.rear);
+		const hottest = Math.max(tyres.front, tyres.rear);
+		if (hottest < window.min) {
+			add('tyresCold', 'celsius', hottest, 1 + (window.min - hottest) / 10, tyres.samples, 0);
+		} else if (coolest > window.max) {
 			add(
 				'tyresOverheat',
 				'celsius',
-				average,
-				1 + (average - window.max) / 10,
+				coolest,
+				1 + (coolest - window.max) / 10,
 				tyres.samples,
 				0,
 			);

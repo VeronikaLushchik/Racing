@@ -113,6 +113,24 @@ test('locking fronts move the brake balance to the rear', () => {
 	assert.deepEqual(advice.changes[0], { field: 'brakeBalance', direction: 1, from: 0, to: 1 });
 });
 
+test('braking at the slip a tyre grips best is not locking, even with no ABS flag', () => {
+	// Vlad's GT7 data: fronts 2–11% under the car's speed in every hard stop, no ABS flag.
+	const collector = new SetupEvidenceCollector();
+	feed(collector, 200, { speed: 150, brake: 0.8, wheelSpeeds: [150, 150, 150, 150] });
+	feed(collector, 60, { speed: 150, brake: 0.9, wheelSpeeds: [138, 140, 149, 149] });
+	const ids = adviseSetup(collector.summary(), { brakeBalance: 0 }, context).map(a => a.id);
+	assert.ok(!ids.includes('frontLocking'), ids.join());
+});
+
+test('hot fronts over cold rears are a balance finding, not cold tyres', () => {
+	const collector = new SetupEvidenceCollector();
+	// Axle average 79.5 °C is under the 80 °C window, the fronts are well inside it.
+	feed(collector, 400, { speed: 160, tyreTemps: [91, 90, 70, 67] });
+	const ids = adviseSetup(collector.summary(), {}, context).map(a => a.id);
+	assert.ok(ids.includes('frontTyresHot'), ids.join());
+	assert.ok(!ids.includes('tyresCold'), ids.join());
+});
+
 test('rear wheelspin, bottoming and tyre balance are found', () => {
 	const collector = new SetupEvidenceCollector();
 	const hot = { tyreTemps: [100, 100, 85, 85] };

@@ -29,6 +29,24 @@ test('lap tracker marks a short lap invalid', () => {
 	assert.equal(lap.isValid, false);
 });
 
+test('lap tracker keeps a lap whose line crossing fell in a recording hole', () => {
+	const tracker = new LapTracker(3000);
+	tracker.push(frame(1, 0, 0));
+	tracker.push(frame(1, 50000, 1500));
+	tracker.push(frame(1, 80000, 2995));
+	// The packets over the line were lost: lap 2 picks up 97 m in, its clock back-dated.
+	tracker.push(frame(2, 1900, 97), 80500);
+	tracker.push(frame(2, 50000, 1500));
+	tracker.push(frame(2, 80000, 2995));
+	assert.equal(tracker.push(frame(3, 10, 1), 80600).isValid, true);
+	// A lap joined on the move, with no lap before it running to the line, is not.
+	const late = new LapTracker(3000);
+	late.push(frame(0, 0, 2500));
+	late.push(frame(1, 0, 97));
+	late.push(frame(1, 78000, 2995));
+	assert.equal(late.push(frame(2, 10, 1), 78500).isValid, false);
+});
+
 test('mock circuit has a plausible length and lap time', () => {
 	const track = buildMockTrack();
 	assert.ok(track.length > 3000 && track.length < 6000, `length ${track.length}`);
