@@ -56,6 +56,18 @@ test('trail braking: braking finished before turn-in is straight-line braking', 
 	assert.equal(measureTrail(lap, apexIndex, segment).verdict, 'straightLine');
 });
 
+test('trail braking: braked while turning but off 50 m before the apex is an early release', () => {
+	// Vlad's T1: turning from early in the braking zone, brake gone 50 m before the apex.
+	const lap = makeLap(
+		1,
+		d => (d >= 420 && d < 550 ? (d < 490 ? 0.9 : 0.9 * ((550 - d) / 60)) : 0),
+		440,
+	);
+	const metrics = measureTrail(lap, apexIndex, segment);
+	assert.ok(metrics.trailShare >= 0.15, `share ${metrics.trailShare}`);
+	assert.equal(metrics.verdict, 'earlyRelease');
+});
+
 test('trail braking: a step off the pedal and braking past the apex are flagged', () => {
 	const abrupt = makeLap(1, d => (d >= 440 && d < 590 ? 0.9 : 0));
 	assert.equal(measureTrail(abrupt, apexIndex, segment).verdict, 'abruptRelease');

@@ -175,6 +175,38 @@ test('brake points that move lap to lap are flagged', () => {
 	assert.match(finding.args[0], /T1/);
 });
 
+test('one missed brake point is not a spread of brake points', () => {
+	// Vlad's T1: four laps within 4 m of each other, one 88 m early.
+	const laps = [0, 2, 0, 4, -88].map((shift, i) => makeLap(i + 1, { brakeLaterM: { 0: shift } }));
+	const result = report(laps);
+	assert.ok(result.corners[0].brakeSpreadM < 5, `spread ${result.corners[0].brakeSpreadM}`);
+	assert.ok(!result.findings.some(item => item.id === 'brakeSpread'));
+});
+
+test('pedals crossing between sparse samples are not an overlap, a held overlap is', () => {
+	const lap = makeLap(1);
+	const { brake, throttle } = lap.channels;
+	// One 2 m grid point of both pedals at every braking zone: interpolation, not driving.
+	for (let i = 1; i < brake.length; i += 1) {
+		if (brake[i] > 0 && brake[i - 1] === 0) throttle[i] = 0.5;
+	}
+	assert.equal(pedalShares(lap).overlap, 0);
+	// 60 m (about a second) of throttle held under the brake is.
+	for (let i = 0; i < brake.length; i += 1) {
+		if (brake[i] > 0 && i * 2 < CORNERS[0]) throttle[i] = 0.5;
+	}
+	assert.ok(pedalShares(lap).overlap > 0.01, `overlap ${pedalShares(lap).overlap}`);
+});
+
+test('repeatability is judged within a stint, not across tyres and conditions', () => {
+	// Inters on a wet track 4 s off, then slicks on a dry one: both stints are repeated well.
+	const wet = [1, 2, 3].map(n => ({ ...makeLap(n, { slowKmh: 12 }), compound: 'INTERMEDIATE' }));
+	const dry = [4, 5, 6].map(n => ({ ...makeLap(n), compound: 'MEDIUM' }));
+	const result = report([...wet, ...dry]);
+	assert.ok(!result.improvements.some(item => item.kind === 'consistency'));
+	assert.ok(!result.findings.some(item => item.id === 'lapSpread'));
+});
+
 test('a falling pace trend is reported', () => {
 	const laps = [0, 1, 2, 3, 4].map(i => makeLap(i + 1, { slowKmh: i * 1.5 }));
 	const result = report(laps);

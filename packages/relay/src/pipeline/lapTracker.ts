@@ -6,6 +6,8 @@ export const MIN_LAP_MS = 20000;
 export const MIN_LAP_M = 400;
 /** A lap that starts further than this past the line was not timed from the line, m. */
 export const MAX_START_GAP_M = 50;
+/** The most a recording hole over the line can hide: 5 s at 250 km/h, m. */
+export const MAX_LINE_HOLE_M = 350;
 /**
  * Share of the track length a lap has to cover. GT7's standing or rolling start begins 3% short
  * of a lap on Vlad's track (3 800 of 3 918 m), so the bar sits above that.
@@ -66,7 +68,7 @@ export class LapTracker {
 				lastLapTimeMs && lastLapTimeMs > 0 ? lastLapTimeMs : previous.lapTimeMs;
 			// Lap 0 is the run to the line before the first timed lap; it is not a lap.
 			const summary = this.currentLap > 0 ? this.finishLap(previous, lapTimeMs) : null;
-			this.startLap(frame);
+			this.startLap(frame, this.isLineInHole(previous, frame));
 			return summary;
 		}
 
@@ -74,9 +76,23 @@ export class LapTracker {
 		return null;
 	}
 
-	private startLap(frame: TTelemetryFrame): void {
+	/**
+	 * The recording lost the packets over the line (a hole of 1–2 s on Vlad's recorder): the
+	 * previous lap ran to its end and the next one picks up a little past the line. The lap
+	 * was still driven from the line, and GT7 times it, so it is not a lap started on the move.
+	 */
+	private isLineInHole(previous: TTelemetryFrame, frame: TTelemetryFrame): boolean {
+		return (
+			this.trackLength !== null &&
+			frame.lap === this.currentLap + 1 &&
+			previous.lapDistance >= this.trackLength * FULL_LAP_SHARE &&
+			frame.lapDistance <= MAX_LINE_HOLE_M
+		);
+	}
+
+	private startLap(frame: TTelemetryFrame, isFromLine = false): void {
 		this.currentLap = frame.lap;
-		this.lapStartDistance = frame.lapDistance;
+		this.lapStartDistance = isFromLine ? 0 : frame.lapDistance;
 		this.sectorStarts = [0];
 		this.hasPitted = false;
 		this.isCut = false;

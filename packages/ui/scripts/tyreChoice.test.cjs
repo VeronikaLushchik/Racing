@@ -97,3 +97,19 @@ test('F1 rules make two compounds mandatory', () => {
 		assert.ok(new Set(plan.stints.map(item => item.compound)).size >= 2),
 	);
 });
+
+test('a few laps on a drying track do not make a fresh tyre 20 s faster than any lap', () => {
+	// Melbourne 2025: the medium's clean laps went 83 → 90 s in two laps as the rain came.
+	const records = stint(1, 3, { compound: 'Medium', pace: 76, rate: 3.7 });
+	const choice = chooseTyres({ ...base, records, raceLaps: 20 });
+	const medium = choice?.compounds.find(model => model.compound === 'medium');
+	assert.ok(!medium || medium.paceS >= 83 * 0.98, `pace ${medium?.paceS}`);
+	assert.ok(!medium || medium.rateS <= 0.9, `rate ${medium?.rateS}`);
+	const longer = chooseTyres({
+		...base,
+		records: stint(1, 8, { compound: 'Medium', pace: 76, rate: 3.7 }),
+		raceLaps: 20,
+	}).compounds.find(model => model.compound === 'medium');
+	assert.ok(longer.rateS <= 106 * 0.01 + 1e-9, `rate ${longer.rateS}`);
+	assert.ok(longer.paceS >= 83.4 * 0.98 - 1e-9, `pace ${longer.paceS}`);
+});

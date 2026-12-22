@@ -80,6 +80,35 @@ test('GT7 normalizer integrates lap distance and derives lateral G', () => {
 	assert.equal(frame.lapTimeMs, 1000);
 });
 
+test('GT7 normalizer: in a corner at speed β points out of the turn, against gLat', () => {
+	const normalizer = new Gt7Normalizer();
+	let frame = null;
+	const radius = 40 / 0.245;
+	for (let i = 0; i <= 60; i += 1) {
+		const angle = -0.245 * (i / 60);
+		// Travel heading, in the yaw sign the attitude test uses; the nose points 2° into the
+		// turn, so the car travels to the outside of its nose, as a car at speed does. The
+		// heading is kept within ±π so the packet's quaternion w stays positive.
+		const travel = -Math.PI - angle;
+		const yaw = travel + (2 * Math.PI) / 180;
+		frame = normalizer.push(
+			parseGt7(
+				buildGt7Plain({
+					speedMs: 40,
+					angularVelocity: [0, 0.245, 0],
+					currentLap: 1,
+					rotation: [0, Math.sin(yaw / 2), 0],
+					position: [radius * Math.cos(angle), 0, radius * Math.sin(angle)],
+					velocity: [40 * Math.sin(angle), 0, -40 * Math.cos(angle)],
+				}),
+			),
+			1000 + (i * 1000) / 60,
+		);
+	}
+	assert.ok(frame.gLat > 0.9, `gLat ${frame.gLat}`);
+	assert.ok(Math.abs(frame.bodySlip + 2) < 0.3, `β ${frame.bodySlip}`);
+});
+
 test('GT7 normalizer skips paused packets', () => {
 	const normalizer = new Gt7Normalizer();
 	assert.equal(normalizer.push(parseGt7(buildGt7Plain({ isPaused: true })), 0), null);
@@ -106,7 +135,8 @@ test('GT7 packet B carries wheels, suspension, engine temps and steering', () =>
 	// |rad/s| × radius → km/h: 100 × 0.32 × 3.6 = 115.2, 125 × 0.34 × 3.6 = 153.
 	assert.ok(Math.abs(frame.wheelSpeeds[0] - 115.2) < 1e-3);
 	assert.ok(Math.abs(frame.wheelSpeeds[3] - 153) < 1e-3);
-	assert.ok(Math.abs(frame.suspension[2] - 0.07) < 1e-6);
+	// GT7 sends compression; frames carry height around a fixed reference.
+	assert.ok(Math.abs(frame.suspension[2] - (0.3 - 0.07)) < 1e-6);
 	assert.ok(Math.abs(frame.waterTemp - 91) < 1e-6);
 	assert.ok(Math.abs(frame.steer + 0.5) < 1e-6);
 });

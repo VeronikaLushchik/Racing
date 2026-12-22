@@ -28,10 +28,16 @@ export const STRAIGHT_RELEASE_M = 20;
 export const MIN_TRAIL_SHARE = 0.15;
 /** Brake held this far past the apex is over-trailing. */
 export const OVER_TRAIL_M = 8;
+/**
+ * Brake off this far before the apex while already turning: the car coasts to the apex. A fast
+ * corner braked while turning still read "good" when the brake was gone 50 m before it.
+ */
+export const EARLY_RELEASE_M = 30;
 /** A release from half pressure to off shorter than this is a step off the pedal, m. */
 export const ABRUPT_RELEASE_M = 6;
 
-export type TTrailVerdict = 'straightLine' | 'abruptRelease' | 'overTrail' | 'good';
+export type TTrailVerdict =
+	'straightLine' | 'earlyRelease' | 'abruptRelease' | 'overTrail' | 'good';
 
 export interface TTrailMetrics {
 	/** Brake release before the apex, m; negative when braking goes on past it. */
@@ -59,6 +65,8 @@ export interface TTrailBrakingReport {
 	corners: TCornerTrail[];
 	/** Corners the brake was released before turning in. */
 	straightLine: number[];
+	/** Corners the brake was gone well before the apex, though braked while turning. */
+	earlyRelease: number[];
 	abruptRelease: number[];
 	overTrail: number[];
 }
@@ -72,6 +80,7 @@ const verdictOf = (
 	if (releaseBeforeApexM > STRAIGHT_RELEASE_M && trailShare < MIN_TRAIL_SHARE) {
 		return 'straightLine';
 	}
+	if (releaseBeforeApexM > EARLY_RELEASE_M) return 'earlyRelease';
 	if (releaseM < ABRUPT_RELEASE_M) return 'abruptRelease';
 	return 'good';
 };
@@ -195,6 +204,7 @@ export const buildTrailBraking = (
 		lap: best.lap,
 		corners: rows,
 		straightLine: withVerdict('straightLine'),
+		earlyRelease: withVerdict('earlyRelease'),
 		abruptRelease: withVerdict('abruptRelease'),
 		overTrail: withVerdict('overTrail'),
 	};

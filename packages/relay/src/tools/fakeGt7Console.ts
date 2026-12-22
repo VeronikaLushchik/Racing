@@ -3,6 +3,7 @@ import dgram from 'dgram';
 import { GT7_RECEIVE_PORT, GT7_SEND_PORT } from '@racing/shared';
 
 import { TGt7Heartbeat } from '../sources/gt7/gt7Constants';
+import { GT7_SUSPENSION_REF_M } from '../sources/gt7/gt7Normalizer';
 import { buildGt7Plain, encryptGt7 } from '../sources/gt7/gt7Packet';
 import { MockSource } from '../sources/mock/mockSource';
 
@@ -101,7 +102,9 @@ setInterval(() => {
 				number,
 			],
 			tyreRadius: [tyreRadius, tyreRadius, tyreRadius, tyreRadius],
-			suspensionHeight: frame.suspension ?? [0, 0, 0, 0],
+			suspensionHeight: (frame.suspension ?? [0, 0, 0, 0]).map(
+				height => GT7_SUSPENSION_REF_M - height,
+			) as [number, number, number, number],
 			waterTemp: frame.waterTemp ?? 0,
 			oilTemp: frame.oilTemp ?? 0,
 			wheelRotation: -(frame.steer ?? 0) * (Math.PI / 4),

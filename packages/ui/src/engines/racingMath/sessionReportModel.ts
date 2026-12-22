@@ -65,6 +65,8 @@ export const SHIFT_EARLY_SHARE = 0.4;
 export const LIMITER_SHARE = 0.05;
 /** Improvements listed in the report. */
 const MAX_IMPROVEMENTS = 6;
+/** Median absolute deviation to standard deviation for normal scatter. */
+const MAD_TO_SIGMA = 1.4826;
 
 export interface TReportLap {
 	lap: number;
@@ -107,9 +109,9 @@ export interface TCornerStats {
 	bestLapLossS: number;
 	/** Average time lost to the fastest version over the clean laps, s. */
 	meanLossS: number;
-	/** Standard deviation of the brake point, m; null when the corner is taken flat. */
+	/** Spread of the brake point (robust, see robustSpread), m; null when taken flat. */
 	brakeSpreadM: number | null;
-	/** Standard deviation of the minimum speed, km/h. */
+	/** Spread of the minimum speed (robust, see robustSpread), km/h. */
 	apexSpreadKmh: number;
 	bestApexKmh: number;
 	meanApexKmh: number;
@@ -127,6 +129,7 @@ export type TDrivingFindingId =
 	| 'fading'
 	| 'trackLimits'
 	| 'trailStraight'
+	| 'trailEarly'
 	| 'trailAbrupt'
 	| 'trailOver'
 	| 'shiftEarly'
@@ -206,6 +209,25 @@ export interface TSessionReportInput {
 const mean = (values: number[]): number =>
 	values.reduce((sum, value) => sum + value, 0) / values.length;
 
+/**
+ * Spread that one bad lap cannot blow up: 1.4826 × the median absolute deviation, which equals
+ * the standard deviation for normal scatter. Brake points of 220, 222, 220, 224 and 308 m (one
+ * missed braking) are a driver who brakes at the same marker, not ±40 m of guessing.
+ */
+const robustSpread = (values: number[]): number => {
+	if (values.length < 2) {
+		return 0;
+	}
+	const middle = median(values);
+	return MAD_TO_SIGMA * median(values.map(value => Math.abs(value - middle)));
+};
+
+const median = (values: number[]): number => {
+	const sorted = [...values].sort((a, b) => a - b);
+	const half = sorted.length >> 1;
+	return sorted.length % 2 ? sorted[half] : (sorted[half - 1] + sorted[half]) / 2;
+};
+
 const stdDev = (values: number[]): number => {
 	if (values.length < 2) {
 		return 0;
@@ -228,11 +250,60 @@ const segmentTimeMs = (record: TLapRecord, from: number, to: number): number => 
 	return endTime - time[Math.max(0, from)];
 };
 
+/**
+ * Repeatability within each stint: clean laps grouped by runs of the same compound, each lap
+ * against the best of its own stint. A race that goes from inters on a drying track to slicks
+ * has clean laps 4 s apart that no driver could repeat: the 107% rule keeps them all, but the
+ * gap is the track and the tyres, not the driver. Without compounds it is one group.
+ */
+export const stintGroups = (
+	clean: TLapRecord[],
+): { laps: number; gainMs: number; stdDevMs: number | null } => {
+	const groups: TLapRecord[][] = [];
+	[...clean]
+		.sort((a, b) => a.lap - b.lap)
+		.forEach((record, i, sorted) => {
+			const previous = sorted[i - 1];
+			if (previous && (previous.compound ?? null) === (record.compound ?? null)) {
+				groups[groups.length - 1].push(record);
+			} else {
+				groups.push([record]);
+			}
+		});
+	const usable = groups.filter(group => group.length >= 2);
+	const laps = usable.reduce((sum, group) => sum + group.length, 0);
+	if (laps === 0) return { laps: 0, gainMs: 0, stdDevMs: null };
+	let gain = 0;
+	let squares = 0;
+	usable.forEach(group => {
+		const times = group.map(record => record.lapTimeMs);
+		const average = mean(times);
+		gain += times.reduce((sum, time) => sum + time - Math.min(...times), 0);
+		squares += times.reduce((sum, time) => sum + (time - average) ** 2, 0);
+	});
+	return {
+		laps,
+		gainMs: gain / laps,
+		stdDevMs: laps - usable.length > 0 ? Math.sqrt(squares / (laps - usable.length)) : null,
+	};
+};
+
+/** Overlap shorter than this is two pedals crossing between samples, not driving, ms. */
+const MIN_OVERLAP_MS = 500;
+
 /** How the lap time splits between pedal states, weighted by time, not distance. */
 export const pedalShares = (record: TLapRecord): TPedalShares => {
 	const { timeMs, throttle, brake, speed } = record.channels;
 	let total = 0;
 	const sums = { fullThrottle: 0, braking: 0, coasting: 0, overlap: 0 };
+	// Overlap counts only in runs of at least MIN_OVERLAP_MS. A source sampled at ~4 Hz with
+	// an on/off brake (OpenF1) shows the throttle still falling while the brake is already
+	// on for a sample gap at every braking zone, once the lap is resampled onto 2 m.
+	let overlapRun = 0;
+	const closeRun = () => {
+		if (overlapRun >= MIN_OVERLAP_MS) sums.overlap += overlapRun;
+		overlapRun = 0;
+	};
 	for (let i = 0; i < timeMs.length - 1; i += 1) {
 		const dt = timeMs[i + 1] - timeMs[i];
 		if (!(dt > 0)) {
@@ -243,9 +314,11 @@ export const pedalShares = (record: TLapRecord): TPedalShares => {
 		const isThrottle = throttle[i] >= THROTTLE_ON;
 		if (throttle[i] >= FULL_THROTTLE) sums.fullThrottle += dt;
 		if (isBraking) sums.braking += dt;
-		if (isBraking && isThrottle) sums.overlap += dt;
+		if (isBraking && isThrottle) overlapRun += dt;
+		else closeRun();
 		if (!isBraking && !isThrottle && speed[i] >= COASTING_MIN_SPEED_KMH) sums.coasting += dt;
 	}
+	closeRun();
 	if (total === 0) {
 		return { fullThrottle: 0, braking: 0, coasting: 0, overlap: 0 };
 	}
@@ -316,8 +389,8 @@ const buildCorners = (best: TLapRecord, clean: TLapRecord[]): TCornerStats[] => 
 				bestLap: laps[fastest].lap,
 				bestLapLossS: lossS,
 				meanLossS: mean(times) - times[fastest],
-				brakeSpreadM: brakePoints.length >= 2 ? stdDev(brakePoints) : null,
-				apexSpreadKmh: stdDev(apexes),
+				brakeSpreadM: brakePoints.length >= 2 ? robustSpread(brakePoints) : null,
+				apexSpreadKmh: robustSpread(apexes),
 				bestApexKmh: Math.max(...apexes),
 				meanApexKmh: mean(apexes),
 				insight:
@@ -445,9 +518,10 @@ export const buildSessionReport = (input: TSessionReportInput): TSessionReport |
 	if (pedals && pedals.mean.overlap >= OVERLAP_SHARE) {
 		findings.push({ id: 'overlap', args: [percentOf(pedals.mean.overlap)] });
 	}
-	if (meanCleanMs !== null && stdDevCleanMs !== null && clean.length >= 3) {
-		if (stdDevCleanMs / meanCleanMs >= LAP_SPREAD_RATIO) {
-			findings.push({ id: 'lapSpread', args: [Number((stdDevCleanMs / 1000).toFixed(2))] });
+	const repeat = stintGroups(clean);
+	if (meanCleanMs !== null && repeat.stdDevMs !== null && repeat.laps >= 3) {
+		if (repeat.stdDevMs / meanCleanMs >= LAP_SPREAD_RATIO) {
+			findings.push({ id: 'lapSpread', args: [Number((repeat.stdDevMs / 1000).toFixed(2))] });
 		}
 	}
 	if (compared.length >= 3) {
@@ -473,6 +547,9 @@ export const buildSessionReport = (input: TSessionReportInput): TSessionReport |
 	const cornerList = (numbers: number[]): string => numbers.map(n => `T${n}`).join(', ');
 	if (trailBraking?.straightLine.length) {
 		findings.push({ id: 'trailStraight', args: [cornerList(trailBraking.straightLine)] });
+	}
+	if (trailBraking?.earlyRelease.length) {
+		findings.push({ id: 'trailEarly', args: [cornerList(trailBraking.earlyRelease)] });
 	}
 	if (trailBraking?.overTrail.length) {
 		findings.push({ id: 'trailOver', args: [cornerList(trailBraking.overTrail)] });
@@ -538,8 +615,9 @@ export const buildSessionReport = (input: TSessionReportInput): TSessionReport |
 			}
 		});
 	}
-	if (meanCleanMs !== null && clean.length >= 3) {
-		const gainS = (meanCleanMs - best.lapTimeMs) / 1000;
+	const stints = stintGroups(clean);
+	if (stints.laps >= 3) {
+		const gainS = stints.gainMs / 1000;
 		if (gainS >= CONSISTENCY_GAIN_S) {
 			improvements.push({ kind: 'consistency', gainS });
 		}

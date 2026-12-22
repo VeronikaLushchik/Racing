@@ -127,7 +127,7 @@ beyond that is **locking** (braking) or **wheelspin** (accelerating).
 
 - **Why it matters**: a tyre past its peak gives less grip and overheats. Locking flat-spots a tyre;
   wheelspin wastes the exit.
-- **In the app**: `SLIP_LIMIT = 6 %` for locking and wheelspin, the Magic Formula fit of slip angle
+- **In the app**: `LOCK_SLIP = 15 %` for locking and `SPIN_SLIP = 10 %` for wheelspin, the Magic Formula fit of slip angle
   against friction, the rear slip angle for the "rear steps out" finding.
 
 ### 2.5 Body slip angle (β)
@@ -182,7 +182,8 @@ also gets shorter, because braking continues into the corner.
 **Coasting** is time with neither pedal pressed. On a race car it is nearly always time lost: the
 car is neither slowing for the corner nor accelerating. **Overlap** is both pedals at once; outside
 some specific techniques it wastes energy and heats the brakes. The report flags coasting over 6 %
-and overlap over 2 % of the lap.
+and overlap over 2 % of the lap. Overlap counts only in runs of 0.5 s or more: OpenF1's 4 Hz on/off
+brake, resampled onto 2 m, shows both pedals for one sample gap at every braking zone.
 
 ### 2.10 Tyres: temperature window, pressure, wear, compounds
 
@@ -878,7 +879,9 @@ Each stop costs pit loss + warm-up. Plans that differ only in stint order cost t
 one is kept.
 
 - A driven compound is measured: OLS on fuel-corrected time vs tyre age gives $p$ and $d$; laps
-  more than 2 % off the median are dropped (traffic). Life = laps until the wear trend reaches the
+  more than 2 % off the median are dropped (traffic). The line needs 4 clean laps over 3+ tyre ages;
+  $d$ is capped at 1 % of the lap and $p$ stays within 2 % of the fastest lap driven (two laps of a
+  drying race once gave a fresh medium 22 s under the best lap). Life = laps until the wear trend reaches the
   wear limit.
 - A compound nobody drove is estimated from one that was (`COMPOUND_TRAITS`): soft −0.8 % pace
   and 1.5× wear, hard +0.7 % pace and 0.65× wear, relative to a medium. These are typical
@@ -901,7 +904,8 @@ corners). GT7 sends no weather, so the driver can enter it.
 
 ## 10. Vehicle dynamics and the setup advisor
 
-`setupAdvisorModel.ts`, `vehicleDynamicsModel.ts`. The models grow with the data: steering + lateral
+`setupAdvisorModel.ts`, `vehicleDynamicsModel.ts`. The models grow with the data: no steering (GT7) →
+**motion** level (body slip, roll, pitch only, no balance figure); steering + lateral
 G → **steady-state bicycle model**; + yaw rate → **dynamic model**; + slip angles and tyre loads →
 **tyre model**.
 
@@ -951,7 +955,7 @@ G.
 
 | Finding | Measure | Constant |
 |---|---|---|
-| Locking / wheelspin | Slip ratio $(v_{wheel} - v)/v$, beyond ±6 % (`SLIP_LIMIT`), in more than 5 % of samples | 6 % is around the peak of a typical slip curve (longitudinal grip peaks at 5–10 % slip). |
+| Locking / wheelspin | Slip ratio $(v_{wheel} - v)/v$ below −15 % under braking (`LOCK_SLIP`) or above +10 % on power (`SPIN_SLIP`), in more than 5 % of samples | A tyre brakes hardest at 8–15 % slip, which is where ABS holds it, so a locking wheel is past that. The first limit, 6 %, read every hard stop of a real GT7 session as locking (GT7 sends no ABS flag). |
 | Aids | ABS active in > 10 % of hard braking, TC in > 8 % of throttle, stability control in > 4 % of corners | An aid that works this often hides the problem and costs time. Slip held by the aid does not count as locking. |
 | Bottoming | Above 120 km/h, share of samples within 1.5 mm of the lowest height > 5 % | Bump stops show as a pile of samples at the lowest height; a suspension that just moves a lot spreads evenly. |
 | Tyre balance | Front-rear temperature gap > 8 °C | The hotter axle slides more. |
@@ -992,7 +996,8 @@ against a real G sensor is used: $\dot\beta = a_y/v - r$, more than 2 °/s = sna
 
 ### 10.5 Roll, pitch, aero platform
 
-Least squares on suspension heights: height $= h_0 + a v^2 + p\,g_{long}$ gives pitch per G
+GT7's "suspension height" grows as the spring compresses, so the relay turns it into a height
+around 0.3 m (only differences matter). Least squares on suspension heights: height $= h_0 + a v^2 + p\,g_{long}$ gives pitch per G
 (dive > 25 mm/G = soft) and the drop from downforce at 200 km/h ($a v^2$). Roll per axle:
 $\arctan(\Delta h / 1.6\ \text{m})$ per G, > 1.2 °/G = soft. Taking $v^2$ into the regression
 removes the aero squat from the pitch.

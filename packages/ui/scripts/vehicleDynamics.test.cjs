@@ -76,6 +76,12 @@ test('level grows with the data', () => {
 	assert.equal(collector.summary().level, 'dynamic');
 });
 
+test('a source with no steering (GT7) is the motion level, not the steering one', () => {
+	const collector = new DynamicsCollector();
+	collector.push(baseFrame(0, { steer: null, yawRate: 1 }), 'mid');
+	assert.equal(collector.summary().level, 'motion');
+});
+
 test('sideslip is only measured with a G sensor', () => {
 	const run = measured => {
 		const collector = new DynamicsCollector();

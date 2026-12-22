@@ -306,8 +306,10 @@ const PrintReport: FC<PrintReportProps> = props => {
 										? (record.fuelStart - record.fuelEnd).toFixed(2)
 										: t('print.refuel')
 									: '—';
-							const temps = record?.tyreTempAvg
-								? average([...record.tyreTempAvg]).toFixed(0)
+							// Front / rear: one average of four hid fronts at 96 °C over rears at 66 °C.
+							const tyres = record?.tyreTempAvg;
+							const temps = tyres
+								? `${average([tyres[0], tyres[1]]).toFixed(0)} / ${average([tyres[2], tyres[3]]).toFixed(0)}`
 								: '—';
 							const wear = record?.tyreWearEnd
 								? percent(Math.max(...record.tyreWearEnd))

@@ -90,12 +90,14 @@ it. Replays and the demo race play at up to ×64, F1 races up to ×16.
   The understeer gradient is shown twice on purpose: from the steering (whole car, steady corners
   without pedals) and, with full data, from the tyre slip angles (tyres only, closer to the limit);
   the vehicle model says which way they differ.
-- **Vehicle model:** the richer the data, the richer the model. With steering only it is the bicycle
-  model above; with a yaw rate it adds the yaw response time (how long the car takes to follow the
+- **Vehicle model:** the richer the data, the richer the model. With no steering at all (GT7) it reads
+  only what the car's motion shows (body slip, roll, pitch) and gives no balance figure; with steering
+  only it is the bicycle model above; with a yaw rate it adds the yaw response time (how long the car takes to follow the
   wheel, slow and fast corners) and the rear stepping out on entry or exit (measured from the body slip
   angle when the source sends one, as GT7 does); with suspension travel, roll and pitch per G, or,
-  without it, from the car's attitude with the road banking and gradient taken out; with a body
-  height, the aero platform (how far the car sits down at 200 km/h); with slip angles and tyre loads (full data, e.g. a real race log) it fits a
+  without it, from the car's attitude with the road banking and gradient taken out; with wheel or body
+  heights, the aero platform (how far the car sits down at 200 km/h; no figure when the body rises
+  with speed, which downforce cannot do); with slip angles and tyre loads (full data, e.g. a real race log) it fits a
   tyre curve per axle and finds the weight, weight distribution, downforce and aero balance, the
   lateral load transfer split and which axle runs past its grip peak first. Each finding can turn
   into setup advice (lazy turn-in, snap on entry/exit, soft roll or pitch, front or rear tyres
@@ -103,7 +105,10 @@ it. Replays and the demo race play at up to ×64, F1 races up to ×16.
 - **Driver aids (ABS, traction control, stability control):** when the source says the aid is
   intervening (GT7 TCS/ASM flags, ABS/TC columns in a log, the demo car), the advisor counts how often:
   ABS in hard braking, TC on the throttle, stability control in corners. Slip the aid is holding at the
-  limit is not reported as a lock-up or wheelspin (wheel speeds cannot tell the two apart); an aid
+  limit is not reported as a lock-up or wheelspin (wheel speeds cannot tell the two apart). A wheel
+  locks only past 15% slip and spins past 10%: a tyre grips best at 8–15% under braking, so a lower
+  limit read every hard stop on GT7 (no ABS flag) as locking. Tyres count as cold or overheating only
+  when both axles are out of the window; hot fronts over cold rears are a balance finding. An aid
   working often gets its own advice instead: ABS → brake balance to the rear, TC → mechanical
   traction first, then a TC level lower, stability control → settle the rear on power.
 - **Setup sheet:** GT7-style setup per car and track (including tyre pressures and the traction
@@ -117,6 +122,10 @@ it. Replays and the demo race play at up to ×64, F1 races up to ×16.
 - **Session debrief:** best, ideal and theoretical lap, average and spread, lap-time chart, corners
   table (where the best lap lost time to your own fastest version of each corner), pedal shares
   (full throttle, braking, coasting, overlap), driving findings and a ranked "how to go faster" list.
+  Overlap counts only when both pedals stay on for 0.5 s or more: a 4 Hz source with an on/off brake
+  (OpenF1) otherwise shows a crossing at every braking zone. Consistency compares each clean lap with
+  the best lap of its own stint (a run of one compound), so inters on a wet track and slicks on a dry
+  one are not counted as the driver failing to repeat a lap.
   Findings include **gear changes**: full-throttle upshifts well before the shift light, time on the
   rev limiter, the limiter in top gear on most laps (gearing too short), and corners whose exit is
   driven flat out at low revs (one gear too high). The shift light and limiter come from GT7; for
@@ -148,7 +157,11 @@ it. Replays and the demo race play at up to ×64, F1 races up to ×16.
   fuel used, tyre temps) and a corner × lap matrix of time lost.
 - **Braking and trail braking:** for every braked corner of the best lap: where the brake comes off
   against the apex, how much of the braking is done while turning, how fast the pedal is released,
-  and how the lap that drove that corner fastest did it.
+  and how the lap that drove that corner fastest did it. Brake gone more than 30 m before the apex is
+  an early release (the car coasts to the apex), even when the braking started while turning.
+  Brake point and apex speed spreads are robust (1.4826 × the median absolute deviation), so one
+  missed braking does not read as guessing the marker on every lap. The speed trace compares the best
+  lap with the median clean lap (laps over 107% of the best left out).
 - **Track map with lines:** the road is estimated from the clean laps (no source sends track limits:
   centre = mean path, width = how far the laps spread plus a margin, at least 12 m) and drawn with its
   edges; on top the line of the chosen lap, the best lap, or all clean laps. A lap that leaves the
@@ -278,7 +291,11 @@ is `k = (L − a) / 2` for `L` laps left, which the tests check.
 
 **Tyre choice** (`tyreChoiceModel.ts`). Per compound, a line through the fuel-corrected clean lap
 times against tyre age (the out-lap and laps 2% off the median left out) gives the fresh pace `p_c`
-and the loss per lap `d_c`; the wear trend gives the life `L_c`. A compound not driven is estimated
+and the loss per lap `d_c`; the wear trend gives the life `L_c`. The line needs 4 clean laps over
+3 or more tyre ages, `d_c` is capped at 1% of the lap time and `p_c` stays within 2% of the fastest lap
+driven: two laps of a drying Melbourne race once read +3.7 s a lap and a fresh medium 22 s under the
+best lap. With fewer laps the compound's pace is its fastest lap and `d_c` a typical 0.1% of the lap
+(× the compound's wear). A compound not driven is estimated
 from the best-measured one: softs 0.8% quicker with 1.5× the wear (and so 1.5× `d`, 1/1.5 of the life),
 hards 0.7% slower with 0.65× the wear. A stint of `n` laps costs `n·p_c + d_c·n(n − 1)/2`, a stop the
 pit loss plus the warm-up loss; all compound sequences and splits with 0–2 stops are searched.
@@ -302,7 +319,8 @@ corrected for the change of speed (`ṙ − r·v̇/v`). Cross- and auto-correlat
 impulse response, and `τ` is the grid value whose first-order response fits it best. Above 0.2 s the
 car is lazy on turn-in. The rear stepping out is read from the body slip angle when the source sends
 it (GT7: the angle between the car's heading, from its orientation quaternion, and its velocity; the
-rear axle slip angle `α_r ≈ b·κ − β·sign(a_y)` (b ≈ 1.35 m) on entry or exit is 3° more than the
+rear axle slip angle `α_r ≈ b·κ − β·sign(a_y)` (b ≈ 1.35 m; β, roll, banking and lateral G share one
+"right", so at speed β points out of the turn and both terms add up) on entry or exit is 3° more than the
 median the car holds mid-corner, since a car at the limit always runs some rear slip), else from the yaw rate against a measured
 G sensor (`r − a_y/v` above 2 °/s).
 
@@ -312,7 +330,9 @@ Revs at 98.5% of the limiter or more under full throttle count as time on the li
 40 m or more on it in top gear means the gearing is too short. After each apex the first full-throttle
 point below 55% of the shift light in second gear or higher, on most laps, means one gear too high.
 
-**Roll, pitch and load transfer.** Roll per G is the left–right suspension difference against lateral
+**Roll, pitch and load transfer.** GT7's "suspension height" grows as the spring compresses (it rose
+20 mm per G of braking at the front on real data), so the relay turns it into a height around 0.3 m;
+only differences mean anything. Roll per G is the left–right suspension difference against lateral
 G, or, without suspension data, the body roll angle minus the road banking against lateral G (pitch
 likewise, minus the gradient). Body height against `v²` and longitudinal G gives the aero platform; dive and squat per G come from a regression on longitudinal G and `v²`, so downforce squat is not
 counted as pitch. With tyre loads: `ΣFz = W + k·v²` and the front share give weight, weight
@@ -338,6 +358,9 @@ gradient measured at the tyres.
   progress unfinished: it gets no time and is not listed. GT7 starts the first lap of a run on the
   move, away from the line (on the 2026-12-09 recording 120 m past it, 3 800 of 3 917 m), so that
   lap keeps GT7's time but is not a flying lap and does not count for the best lap, like in GT7.
+  A lap whose line crossing fell in a recording hole (the previous lap ran to the line, the next one
+  picks up within 350 m) is still timed from the line: the relay back-dates its clock by the distance
+  already driven, and the page keeps the missing start as a hole.
   A load in the middle of a lap (a rewind) or a jump of the car makes the lap invalid. The audit
   behind these rules, on a real GT7 recording, is in `docs/audit/lap-data-audit-2026-12-11.uk.md`.
 - **GT7 clock and G.** The relay times GT7 packets by their id (59.94 a tick), not by when they
@@ -419,7 +442,8 @@ Key places:
   coach) leaves out every corner whose braking, apex or exit falls in a hole, because resampling
   would invent them. A lap missing more than 25% of its time, or with a hole over 5 s, is not
   analysed. A recorder that loses packets (one GT7 recording misses 1–2 s every 17 s) still gets a
-  debrief this way.
+  debrief this way. What a real GT7 report got wrong and why is in
+  `docs/audit/report-audit-2026-12-22.uk.md`.
 - `ui/src/engines/racingMath/` — all the maths, as pure functions: delta, distance resampling, lap
   quality, ghost lap and corners, track map, tyre degradation (Kalman filter), pit window, pit stop
   simulation (Monte Carlo), weather, setup advisor, vehicle dynamics (yaw response, roll and pitch,

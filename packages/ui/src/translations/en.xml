@@ -184,7 +184,7 @@
 	<entry key="report.improve.sectorTitle">Sector {0} · up to {1} s</entry>
 	<entry key="report.improve.sector">Your best sector {0} was on lap {1}. Compare that lap with your best one in Lap against lap below.</entry>
 	<entry key="report.improve.consistencyTitle">Consistency · {0} s per lap</entry>
-	<entry key="report.improve.consistency">Your clean laps are {0} s slower than your best on average. Repeating the best lap is worth more than new speed: same brake markers, same lines, same throttle points.</entry>
+	<entry key="report.improve.consistency">Your clean laps are {0} s slower on average than the best lap of the same stint (same tyres and conditions). Repeating the best lap is worth more than new speed: same brake markers, same lines, same throttle points.</entry>
 	<entry key="report.improve.setupTitle">Car setup</entry>
 	<entry key="report.lapChart">Lap times</entry>
 	<entry key="report.lapChartHint">Clean laps in colour. Ideal lap: the best lap with every corner as fast as your fastest version of it.</entry>
@@ -249,7 +249,7 @@
 	<entry key="trackMap.rightShort">to the right</entry>
 	<entry key="trackMap.leftShort">to the left</entry>
 	<entry key="trackMap.lineSame">This lap follows the best line within 1.5 m all the way round.</entry>
-	<entry key="trackMap.roadHint">Road edges are estimated from how far your {0} clean laps spread, at least 12 m wide: no game sends track limits. On the whole-track view the road is drawn wider than it is, with each line at the same share of the width, so the line can be seen. Gaps in the table are true metres.</entry>
+	<entry key="trackMap.roadHint">Road edges are estimated from how far all valid laps without a pit stop spread ({0} of them; slow laps drive the road too, so the 107% rule does not apply here), at least 12 m wide: no game sends track limits. On the whole-track view the road is drawn wider than it is, with each line at the same share of the width, so the line can be seen. Gaps in the table are true metres.</entry>
 	<entry key="trackMap.opponentsHint">Other cars are not drawn: no source reports their position on track.</entry>
 	<entry key="degradation.title">Tyre degradation</entry>
 	<entry key="degradation.needLaps">The forecast needs {0} clean laps in this stint (valid laps, not counting the first lap or in/out laps).</entry>
@@ -400,8 +400,8 @@
 	<entry key="setup.yields.overdriving">The rear also snaps on entry, so the extra steering most likely comes from turning in too early or too much on a light rear: a line to fix first, not the car. Brake balance stays where it is, because moving it rearward would make the snaps worse.</entry>
 	<entry key="setup.yields.other">Changes that would undo the fix for “{0}” are left out.</entry>
 	<entry key="coach.title">Engineer's comment</entry>
-	<entry key="coach.consistencyFirst">Your main gap right now is not raw speed but repeating it: your clean laps are {0} s slower than your best on average.</entry>
-	<entry key="coach.consistencyNext">Beyond that, your clean laps average {0} s slower than your best, so repeating your best lap is worth as much as any corner.</entry>
+	<entry key="coach.consistencyFirst">Your main gap right now is not raw speed but repeating it: your clean laps are {0} s slower on average than the best lap of the same stint.</entry>
+	<entry key="coach.consistencyNext">Beyond that, your clean laps average {0} s slower than the best lap of their stint, so repeating your best lap is worth as much as any corner.</entry>
 	<entry key="coach.cornerFirst">The biggest single gain is T{0}, up to {1} s a lap. On your fastest pass there (lap {2}): {3}. Do that again.</entry>
 	<entry key="coach.cornerFirstPlain">The biggest single gain is T{0}, up to {1} s a lap: compare your best lap with lap {2} there.</entry>
 	<entry key="coach.cornerNext">Next is T{0}, up to {1} s. On lap {2}: {3}.</entry>
@@ -529,9 +529,11 @@
 	<entry key="setup.advice.rearTyresSaturate.title">Rear tyres reach their limit first</entry>
 	<entry key="setup.advice.rearTyresSaturate.why">The tyre model shows the rears past their peak slip angle more often than the fronts: limit oversteer.</entry>
 	<entry key="setup.model.title">Vehicle model</entry>
+	<entry key="setup.model.level.motion">No steering: this source sends no steering, so there is no balance figure. The model reads what the car's motion shows: body slip, roll and pitch.</entry>
 	<entry key="setup.model.level.steering">Steady-state bicycle model: this source has steering and lateral G only.</entry>
 	<entry key="setup.model.level.dynamic">Dynamic bicycle model: yaw rate adds how fast the car answers the wheel.</entry>
 	<entry key="setup.model.level.full">Full data: slip angles and tyre loads drive a tyre model per axle.</entry>
+	<entry key="setup.model.badge.motion">Car motion</entry>
 	<entry key="setup.model.badge.steering">Steady bicycle</entry>
 	<entry key="setup.model.badge.dynamic">Dynamic bicycle</entry>
 	<entry key="setup.model.badge.full">Tyre model</entry>
@@ -604,6 +606,7 @@
 	<entry key="analyst.cornerCell">{0} s through the corner, apex {1} km/h</entry>
 	<entry key="analyst.cornerBest">Fastest</entry>
 	<entry key="report.finding.trailStraight">In {0} you finish braking before turning in. Keep a little brake as you turn in and ease it off towards the apex: the front tyres stay loaded and the car turns better.</entry>
+	<entry key="report.finding.trailEarly">In {0} the brake is off well before the apex and the car rolls to it. Brake a little later or keep a light brake further in: that time is spent coasting.</entry>
 	<entry key="report.finding.trailAbrupt">In {0} you come off the brake in one step. Release it gradually towards the apex so the car does not pitch back and lose front grip.</entry>
 	<entry key="report.finding.trailOver">In {0} you are still braking past the apex. Release earlier and let the car roll through the apex: braking there costs exit speed.</entry>
 	<entry key="report.finding.shiftEarly">{0}% of your full-throttle upshifts come before {1} rpm, well short of the shift light. Hold the gear until the lights: an early shift drops the car out of its power band.</entry>
@@ -625,6 +628,7 @@
 	<entry key="trail.fastestCell">Lap {0}, −{1} s: brake off {2}, {3}% while turning</entry>
 	<entry key="trail.bestHere">This lap is the fastest here</entry>
 	<entry key="trail.verdict.straightLine">Braking ends before turn-in. Carry some brake into the corner and ease it off towards the apex.</entry>
+	<entry key="trail.verdict.earlyRelease">The brake is off well before the apex and the car coasts to it. Brake later or keep a light brake deeper into the corner.</entry>
 	<entry key="trail.verdict.abruptRelease">The brake comes off in one step. Release it gradually towards the apex.</entry>
 	<entry key="trail.verdict.overTrail">Still braking past the apex. Release earlier and roll through the apex.</entry>
 	<entry key="trail.verdict.good">Good trail braking: the brake fades out towards the apex.</entry>
@@ -792,7 +796,7 @@
 	<entry key="print.axis.delta">Delta, s</entry>
 	<entry key="print.axis.distance">Distance, m</entry>
 	<entry key="print.col.fuel">Fuel, L</entry>
-	<entry key="print.col.tyreTemp">Tyres, °C</entry>
+	<entry key="print.col.tyreTemp">Tyres F / R, °C</entry>
 	<entry key="print.refuel">refuel</entry>
 	<entry key="print.col.wear">Wear</entry>
 	<entry key="print.setupNoSheet">No setup sheet was entered, so the advice gives a direction only. Copy the setup into Car → Setup sheet for exact values.</entry>

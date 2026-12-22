@@ -25,6 +25,8 @@ export const MAX_FRAME_GAP_MS = 1500;
 export const MAX_HOLE_SHARE = 0.25;
 /** A single hole longer than this, ms, hides a whole corner or more: the lap is not analysed. */
 export const MAX_HOLE_MS = 5000;
+/** Share of the drive time to the first frame the lap clock must show for a lap timed from the line. */
+const HEAD_TIME_SHARE = 0.8;
 
 /** Collects the frames of one lap and turns them into a `TLapRecord` when the lap ends. */
 export class LapRecorder {
@@ -95,15 +97,26 @@ export class LapRecorder {
 	 * exactly that length, so laps with integrated distance (GT7) line up to the end.
 	 */
 	finish(summary: TLapSummary, trackLength: number | null = null): TLapRecord | null {
-		// Partial laps (the page opened mid-lap) would line up wrongly with full ones.
-		if (this.distance.length < 10 || this.distance[0] > MAX_START_GAP_M) {
-			return null;
-		}
+		if (this.distance.length < 10) return null;
+		// The start of the lap missing. When the lap clock already ran for about as long as
+		// the car needs to the first frame, the lap was timed from the line and the recording
+		// lost the frames over it: that is a hole. A clock that starts at the first frame far
+		// past the line is a lap joined late, which would line up wrongly with full ones.
+		const headMs = this.raw.timeMs[0];
+		const headDriveMs = (this.distance[0] / Math.max(this.raw.speed[0] / 3.6, 1)) * 1000;
+		const isTimedFromLine = headMs >= headDriveMs * HEAD_TIME_SHARE;
+		if (this.distance[0] > MAX_START_GAP_M && !isTimedFromLine) return null;
+		const isHeadHole = headMs > MAX_FRAME_GAP_MS;
 		const last = this.distance.length - 1;
 		// The end of the lap missing counts as a hole too.
 		const tailMs = summary.lapTimeMs - this.raw.timeMs[last];
-		const holeMs = this.holeMs + (tailMs > MAX_FRAME_GAP_MS ? tailMs : 0);
-		const longestMs = Math.max(this.longestHoleMs, tailMs > MAX_FRAME_GAP_MS ? tailMs : 0);
+		const isTailHole = tailMs > MAX_FRAME_GAP_MS;
+		const holeMs = this.holeMs + (isHeadHole ? headMs : 0) + (isTailHole ? tailMs : 0);
+		const longestMs = Math.max(
+			this.longestHoleMs,
+			isHeadHole ? headMs : 0,
+			isTailHole ? tailMs : 0,
+		);
 		// Too much of the lap would be invented by the resampling.
 		if (holeMs > summary.lapTimeMs * MAX_HOLE_SHARE || longestMs > MAX_HOLE_MS) {
 			return null;
@@ -139,7 +152,8 @@ export class LapRecorder {
 			from * scale,
 			to * scale,
 		]);
-		if (tailMs > MAX_FRAME_GAP_MS) holes.push([distance[last], grid[grid.length - 1]]);
+		if (isHeadHole) holes.unshift([0, distance[0]]);
+		if (isTailHole) holes.push([distance[last], grid[grid.length - 1]]);
 
 		return {
 			...summary,
