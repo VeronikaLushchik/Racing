@@ -175,6 +175,7 @@
 	<entry key="report.cleanLap">Clean lap</entry>
 	<entry key="report.otherLap">Invalid, pit or slow lap</entry>
 	<entry key="report.outlier">slow</entry>
+	<entry key="report.untraced">no telemetry</entry>
 	<entry key="report.improveTitle">How to go faster</entry>
 	<entry key="report.improveHint">Biggest gains first. Corners: where your best lap lost time to your own fastest version of that corner.</entry>
 	<entry key="report.improveNone">No clear time left on the table: your best lap is already close to your ideal lap.</entry>
@@ -202,6 +203,7 @@
 	<entry key="report.flat">flat out</entry>
 	<entry key="report.lapsTitle">Laps and sectors</entry>
 	<entry key="report.sectorsSynthetic">This source sends no sector times: each lap is split in three equal parts by distance.</entry>
+	<entry key="report.interruptedLaps">Laps {0} were given up by a restart before the line: they have no time, so they are not in the table. Laps with “no telemetry” have the game’s time but are not analysed: they started on the move after a restart or were recorded only in part.</entry>
 	<entry key="report.bestSectors">Best sectors</entry>
 	<entry key="report.sectorSpread">Sector spread</entry>
 	<entry key="report.drivingTitle">Braking and throttle</entry>

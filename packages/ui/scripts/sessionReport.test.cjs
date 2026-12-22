@@ -207,6 +207,32 @@ test('repeatability is judged within a stint, not across tyres and conditions', 
 	assert.ok(!result.findings.some(item => item.id === 'lapSpread'));
 });
 
+test('laps the game timed without telemetry are listed, restarted ones are named', () => {
+	// GT7 numbers laps on after a restart: 3 and 4 were restarted, 5 started on the move.
+	const records = [1, 2, 6].map(n => makeLap(n));
+	const summary = (lap, isValid) => ({
+		lap,
+		lapTimeMs: records[0].lapTimeMs + 500,
+		sectorsMs: [],
+		isValid,
+		isPitLap: false,
+		compound: null,
+	});
+	const result = report(records, {
+		summaries: [summary(1, true), summary(2, true), summary(5, false), summary(6, true)],
+	});
+	assert.deepEqual(
+		result.laps.map(lap => lap.lap),
+		[1, 2, 5, 6],
+	);
+	const untraced = result.laps.find(lap => lap.lap === 5);
+	assert.equal(untraced.isUntraced, true);
+	assert.equal(untraced.isClean, false);
+	assert.equal(result.summary.lapCount, 4);
+	assert.equal(result.summary.cleanLapCount, 3);
+	assert.deepEqual(result.summary.interruptedLaps, [3, 4]);
+});
+
 test('a falling pace trend is reported', () => {
 	const laps = [0, 1, 2, 3, 4].map(i => makeLap(i + 1, { slowKmh: i * 1.5 }));
 	const result = report(laps);

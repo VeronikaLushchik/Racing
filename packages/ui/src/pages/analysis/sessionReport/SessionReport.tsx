@@ -43,7 +43,7 @@ const exportErrorText = (error: unknown): string | null => {
 
 const SessionReport: FC = () => {
 	const t = useTranslation();
-	const { lapRecords, sessionEndedAt, session } = useTelemetryMeta();
+	const { laps, lapRecords, sessionEndedAt, session } = useTelemetryMeta();
 	const evidence = useSetupEvidence();
 	const setup = useActiveSetup();
 	const profile = useCarProfile();
@@ -56,6 +56,7 @@ const SessionReport: FC = () => {
 		() =>
 			buildSessionReport({
 				records: lapRecords,
+				summaries: laps,
 				evidence,
 				setup: setup?.values ?? null,
 				tyreWindowC: profile.tyreWindowC,
@@ -65,7 +66,7 @@ const SessionReport: FC = () => {
 					? { shiftRpm: session.shiftRpm ?? null, rpmLimit: session.rpmLimit ?? null }
 					: null,
 			}),
-		[lapRecords, evidence, setup, profile, weather, session],
+		[laps, lapRecords, evidence, setup, profile, weather, session],
 	);
 
 	const coachNotes = useMemo(() => (report ? buildCoachNotes(report) : []), [report]);
@@ -359,6 +360,7 @@ const SessionReport: FC = () => {
 												!lap.isValid && t('timing.invalid'),
 												lap.isPitLap && t('timing.pit'),
 												lap.isOutlier && t('report.outlier'),
+												lap.isUntraced && t('report.untraced'),
 											]
 												.filter(Boolean)
 												.join(' · ')}
