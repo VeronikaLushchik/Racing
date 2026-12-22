@@ -182,7 +182,8 @@ also gets shorter, because braking continues into the corner.
 **Coasting** is time with neither pedal pressed. On a race car it is nearly always time lost: the
 car is neither slowing for the corner nor accelerating. **Overlap** is both pedals at once; outside
 some specific techniques it wastes energy and heats the brakes. The report flags coasting over 6 %
-and overlap over 2 % of the lap.
+and overlap over 2 % of the lap. Overlap counts only in runs of 0.5 s or more: OpenF1's 4 Hz on/off
+brake, resampled onto 2 m, shows both pedals for one sample gap at every braking zone.
 
 ### 2.10 Tyres: temperature window, pressure, wear, compounds
 
@@ -878,7 +879,9 @@ Each stop costs pit loss + warm-up. Plans that differ only in stint order cost t
 one is kept.
 
 - A driven compound is measured: OLS on fuel-corrected time vs tyre age gives $p$ and $d$; laps
-  more than 2 % off the median are dropped (traffic). Life = laps until the wear trend reaches the
+  more than 2 % off the median are dropped (traffic). The line needs 4 clean laps over 3+ tyre ages;
+  $d$ is capped at 1 % of the lap and $p$ stays within 2 % of the fastest lap driven (two laps of a
+  drying race once gave a fresh medium 22 s under the best lap). Life = laps until the wear trend reaches the
   wear limit.
 - A compound nobody drove is estimated from one that was (`COMPOUND_TRAITS`): soft −0.8 % pace
   and 1.5× wear, hard +0.7 % pace and 0.65× wear, relative to a medium. These are typical
