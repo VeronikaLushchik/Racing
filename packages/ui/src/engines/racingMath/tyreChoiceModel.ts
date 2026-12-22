@@ -32,6 +32,16 @@ export const COMPOUND_TRAITS: Record<TCompound, { paceShare: number; wear: numbe
 export const MIN_MEASURED_LAPS = 3;
 /** Most stops a plan may have. */
 export const MAX_STOPS = 2;
+/** Clean laps a degradation line needs. */
+export const MIN_FIT_LAPS = 4;
+/** Tyre ages, laps, the clean laps have to span for a degradation line. */
+export const MIN_FIT_AGE_SPREAD = 3;
+/** Most a tyre can lose per lap, share of the lap time (0.8 s on an 83 s lap). */
+export const MAX_RATE_SHARE = 0.01;
+/** Loss per lap assumed for a medium when it cannot be measured, share of the lap time. */
+export const TYPICAL_RATE_SHARE = 0.001;
+/** Fresh tyres are at most this share faster than the fastest lap driven on them. */
+export const MAX_FRESH_GAIN = 0.02;
 /** Plans listed. */
 const MAX_PLANS = 4;
 
@@ -149,16 +159,26 @@ const measureCompound = (
 	const sorted = own.map(lap => lap.correctedS).sort((a, b) => a - b);
 	const median = sorted[Math.floor(sorted.length / 2)];
 	const clean = own.filter(lap => lap.correctedS <= median * 1.02);
+	if (clean.length < MIN_MEASURED_LAPS) return null;
 	const ages = clean.map(lap => lap.tyreAge);
-	const hasSpread = Math.max(...ages) > Math.min(...ages);
-	const fit = hasSpread
-		? fitLine(
-				ages,
-				clean.map(lap => lap.correctedS),
-			)
-		: null;
-	const rateS = Math.max(0, fit?.slope ?? 0);
-	const paceS = fit ? fit.intercept + rateS : Math.min(...sorted);
+	const times = clean.map(lap => lap.correctedS);
+	const fastest = Math.min(...times);
+	// A line through two laps of a drying track read +3.7 s per lap and a fresh medium 22 s
+	// under the best lap of the race. The rate needs enough laps over enough tyre ages, and
+	// it stays within what tyres can do; else a typical rate for the compound is assumed.
+	const hasSpread =
+		clean.length >= MIN_FIT_LAPS && Math.max(...ages) - Math.min(...ages) >= MIN_FIT_AGE_SPREAD;
+	const fit = hasSpread ? fitLine(ages, times) : null;
+	const rateS = fit
+		? Math.min(Math.max(0, fit.slope), fastest * MAX_RATE_SHARE)
+		: fastest * TYPICAL_RATE_SHARE * COMPOUND_TRAITS[compound].wear;
+	// Fresh pace from the line through the mean lap at the clamped rate, never far under the
+	// fastest lap actually driven.
+	const meanAge = ages.reduce((sum, age) => sum + age, 0) / ages.length;
+	const meanTime = times.reduce((sum, time) => sum + time, 0) / times.length;
+	const paceS = fit
+		? Math.max(meanTime - rateS * (meanAge - 1), fastest * (1 - MAX_FRESH_GAIN))
+		: fastest;
 
 	const worn = own.filter((lap): lap is TMeasuredLap & { wear: number } => lap.wear !== null);
 	let lifeLaps: number | null = null;

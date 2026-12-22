@@ -122,6 +122,10 @@ it. Replays and the demo race play at up to ×64, F1 races up to ×16.
 - **Session debrief:** best, ideal and theoretical lap, average and spread, lap-time chart, corners
   table (where the best lap lost time to your own fastest version of each corner), pedal shares
   (full throttle, braking, coasting, overlap), driving findings and a ranked "how to go faster" list.
+  Overlap counts only when both pedals stay on for 0.5 s or more: a 4 Hz source with an on/off brake
+  (OpenF1) otherwise shows a crossing at every braking zone. Consistency compares each clean lap with
+  the best lap of its own stint (a run of one compound), so inters on a wet track and slicks on a dry
+  one are not counted as the driver failing to repeat a lap.
   Findings include **gear changes**: full-throttle upshifts well before the shift light, time on the
   rev limiter, the limiter in top gear on most laps (gearing too short), and corners whose exit is
   driven flat out at low revs (one gear too high). The shift light and limiter come from GT7; for
@@ -287,7 +291,11 @@ is `k = (L − a) / 2` for `L` laps left, which the tests check.
 
 **Tyre choice** (`tyreChoiceModel.ts`). Per compound, a line through the fuel-corrected clean lap
 times against tyre age (the out-lap and laps 2% off the median left out) gives the fresh pace `p_c`
-and the loss per lap `d_c`; the wear trend gives the life `L_c`. A compound not driven is estimated
+and the loss per lap `d_c`; the wear trend gives the life `L_c`. The line needs 4 clean laps over
+3 or more tyre ages, `d_c` is capped at 1% of the lap time and `p_c` stays within 2% of the fastest lap
+driven: two laps of a drying Melbourne race once read +3.7 s a lap and a fresh medium 22 s under the
+best lap. With fewer laps the compound's pace is its fastest lap and `d_c` a typical 0.1% of the lap
+(× the compound's wear). A compound not driven is estimated
 from the best-measured one: softs 0.8% quicker with 1.5× the wear (and so 1.5× `d`, 1/1.5 of the life),
 hards 0.7% slower with 0.65× the wear. A stint of `n` laps costs `n·p_c + d_c·n(n − 1)/2`, a stop the
 pit loss plus the warm-up loss; all compound sequences and splits with 0–2 stops are searched.

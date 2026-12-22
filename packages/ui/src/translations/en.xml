@@ -184,7 +184,7 @@
 	<entry key="report.improve.sectorTitle">Sector {0} · up to {1} s</entry>
 	<entry key="report.improve.sector">Your best sector {0} was on lap {1}. Compare that lap with your best one in Lap against lap below.</entry>
 	<entry key="report.improve.consistencyTitle">Consistency · {0} s per lap</entry>
-	<entry key="report.improve.consistency">Your clean laps are {0} s slower than your best on average. Repeating the best lap is worth more than new speed: same brake markers, same lines, same throttle points.</entry>
+	<entry key="report.improve.consistency">Your clean laps are {0} s slower on average than the best lap of the same stint (same tyres and conditions). Repeating the best lap is worth more than new speed: same brake markers, same lines, same throttle points.</entry>
 	<entry key="report.improve.setupTitle">Car setup</entry>
 	<entry key="report.lapChart">Lap times</entry>
 	<entry key="report.lapChartHint">Clean laps in colour. Ideal lap: the best lap with every corner as fast as your fastest version of it.</entry>
@@ -249,7 +249,7 @@
 	<entry key="trackMap.rightShort">to the right</entry>
 	<entry key="trackMap.leftShort">to the left</entry>
 	<entry key="trackMap.lineSame">This lap follows the best line within 1.5 m all the way round.</entry>
-	<entry key="trackMap.roadHint">Road edges are estimated from how far your {0} clean laps spread, at least 12 m wide: no game sends track limits. On the whole-track view the road is drawn wider than it is, with each line at the same share of the width, so the line can be seen. Gaps in the table are true metres.</entry>
+	<entry key="trackMap.roadHint">Road edges are estimated from how far all valid laps without a pit stop spread ({0} of them; slow laps drive the road too, so the 107% rule does not apply here), at least 12 m wide: no game sends track limits. On the whole-track view the road is drawn wider than it is, with each line at the same share of the width, so the line can be seen. Gaps in the table are true metres.</entry>
 	<entry key="trackMap.opponentsHint">Other cars are not drawn: no source reports their position on track.</entry>
 	<entry key="degradation.title">Tyre degradation</entry>
 	<entry key="degradation.needLaps">The forecast needs {0} clean laps in this stint (valid laps, not counting the first lap or in/out laps).</entry>
@@ -400,8 +400,8 @@
 	<entry key="setup.yields.overdriving">The rear also snaps on entry, so the extra steering most likely comes from turning in too early or too much on a light rear: a line to fix first, not the car. Brake balance stays where it is, because moving it rearward would make the snaps worse.</entry>
 	<entry key="setup.yields.other">Changes that would undo the fix for “{0}” are left out.</entry>
 	<entry key="coach.title">Engineer's comment</entry>
-	<entry key="coach.consistencyFirst">Your main gap right now is not raw speed but repeating it: your clean laps are {0} s slower than your best on average.</entry>
-	<entry key="coach.consistencyNext">Beyond that, your clean laps average {0} s slower than your best, so repeating your best lap is worth as much as any corner.</entry>
+	<entry key="coach.consistencyFirst">Your main gap right now is not raw speed but repeating it: your clean laps are {0} s slower on average than the best lap of the same stint.</entry>
+	<entry key="coach.consistencyNext">Beyond that, your clean laps average {0} s slower than the best lap of their stint, so repeating your best lap is worth as much as any corner.</entry>
 	<entry key="coach.cornerFirst">The biggest single gain is T{0}, up to {1} s a lap. On your fastest pass there (lap {2}): {3}. Do that again.</entry>
 	<entry key="coach.cornerFirstPlain">The biggest single gain is T{0}, up to {1} s a lap: compare your best lap with lap {2} there.</entry>
 	<entry key="coach.cornerNext">Next is T{0}, up to {1} s. On lap {2}: {3}.</entry>
