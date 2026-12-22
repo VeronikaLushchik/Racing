@@ -126,6 +126,10 @@ it. Replays and the demo race play at up to ×64, F1 races up to ×16.
   (OpenF1) otherwise shows a crossing at every braking zone. Consistency compares each clean lap with
   the best lap of its own stint (a run of one compound), so inters on a wet track and slicks on a dry
   one are not counted as the driver failing to repeat a lap.
+  The lap table lists every lap the source timed. Laps with no usable telemetry (GT7's first lap
+  after a restart starts on the move; a lap recorded only in part) keep their time and are marked
+  "no telemetry". Lap numbers a restart gave up before the line are named under the table, since
+  GT7 keeps counting laps across restarts.
   Findings include **gear changes**: full-throttle upshifts well before the shift light, time on the
   rev limiter, the limiter in top gear on most laps (gearing too short), and corners whose exit is
   driven flat out at low revs (one gear too high). The shift light and limiter come from GT7; for

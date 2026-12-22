@@ -175,6 +175,7 @@
 	<entry key="report.cleanLap">Чисте коло</entry>
 	<entry key="report.otherLap">Недійсне, піт або повільне коло</entry>
 	<entry key="report.outlier">повільне</entry>
+	<entry key="report.untraced">без телеметрії</entry>
 	<entry key="report.improveTitle">Як їхати швидше</entry>
 	<entry key="report.improveHint">Спершу найбільший виграш. Повороти: де найкраще коло втратило час відносно вашого ж найшвидшого проходження цього повороту.</entry>
 	<entry key="report.improveNone">Явного запасу часу немає: найкраще коло вже близьке до ідеального.</entry>
@@ -202,6 +203,7 @@
 	<entry key="report.flat">на повному газі</entry>
 	<entry key="report.lapsTitle">Кола і сектори</entry>
 	<entry key="report.sectorsSynthetic">Це джерело не передає час секторів: кожне коло поділено на три рівні частини за дистанцією.</entry>
+	<entry key="report.interruptedLaps">Кола {0} перервано рестартом до лінії: часу в них немає, тож у таблиці їх нема. Кола «без телеметрії» мають час від гри, але не аналізуються: вони почались на ходу після рестарту або записані лише частково.</entry>
 	<entry key="report.bestSectors">Найкращі сектори</entry>
 	<entry key="report.sectorSpread">Розкид секторів</entry>
 	<entry key="report.drivingTitle">Гальмування і газ</entry>

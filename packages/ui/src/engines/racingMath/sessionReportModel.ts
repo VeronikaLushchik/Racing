@@ -1,3 +1,5 @@
+import type { TLapSummary } from '@racing/shared';
+
 import type { TLapRecord } from '../../modules/telemetry/lapTypings';
 
 import {
@@ -80,6 +82,11 @@ export interface TReportLap {
 	isOutlier: boolean;
 	isClean: boolean;
 	isBest: boolean;
+	/**
+	 * The source timed the lap but the page has no usable telemetry for it (started on the move
+	 * after a restart, recorded only in part): listed with its time, not analysed.
+	 */
+	isUntraced: boolean;
 }
 
 export interface TSectorStats {
@@ -158,6 +165,8 @@ export type TImprovement =
 
 export interface TSessionSummary {
 	lapCount: number;
+	/** Lap numbers given up before the line (a restart): no time, not in the laps. */
+	interruptedLaps: number[];
 	cleanLapCount: number;
 	invalidLapCount: number;
 	bestLap: number | null;
@@ -204,6 +213,11 @@ export interface TSessionReportInput {
 	weather: TWeatherView | null;
 	/** Shift point and limiter the source reports (GT7); estimated when missing. */
 	engine?: TEngineLimits | null;
+	/**
+	 * Every lap the source timed, also those with no telemetry record. GT7 numbers laps on
+	 * after a restart, so without them the table jumped from lap 7 to lap 10 with no word why.
+	 */
+	summaries?: TLapSummary[];
 }
 
 const mean = (values: number[]): number =>
@@ -429,6 +443,7 @@ export const buildSessionReport = (input: TSessionReportInput): TSessionReport |
 		tyrePressureKpa,
 		weather,
 		engine = null,
+		summaries = [],
 	} = input;
 	if (records.length === 0) {
 		return null;
@@ -452,11 +467,37 @@ export const buildSessionReport = (input: TSessionReportInput): TSessionReport |
 		isOutlier: isOutlier(record),
 		isClean: clean.includes(record),
 		isBest: record === best,
+		isUntraced: false,
 	}));
+	const traced = new Set(records.map(record => record.lap));
+	summaries
+		.filter(item => !traced.has(item.lap))
+		.forEach(item => {
+			laps.push({
+				lap: item.lap,
+				lapTimeMs: item.lapTimeMs,
+				sectorsMs: [],
+				deltaToBestMs: item.lapTimeMs - best.lapTimeMs,
+				isValid: item.isValid,
+				isPitLap: item.isPitLap,
+				isOutlier: item.lapTimeMs > best.lapTimeMs * OUTLIER_RATIO,
+				isClean: false,
+				isBest: false,
+				isUntraced: true,
+			});
+		});
+	laps.sort((a, b) => a.lap - b.lap);
+	// Numbers between the first and last timed lap that have no time at all: a restart gave
+	// them up before the line.
+	const numbers = new Set(laps.map(lap => lap.lap));
+	const interruptedLaps: number[] = [];
+	for (let n = laps[0].lap + 1; n < laps[laps.length - 1].lap; n += 1) {
+		if (!numbers.has(n)) interruptedLaps.push(n);
+	}
 
 	const { sectors: sectorTimes, isSynthetic } = lapSectors(records, compared);
 	laps.forEach(lap => {
-		lap.sectorsMs = sectorTimes.get(lap.lap) ?? [];
+		lap.sectorsMs = sectorTimes.get(lap.lap) ?? lap.sectorsMs;
 	});
 	const bestSectors = sectorTimes.get(best.lap) ?? [];
 	const sectors: TSectorStats[] = bestSectors.map((_, index) => {
@@ -489,9 +530,10 @@ export const buildSessionReport = (input: TSessionReportInput): TSessionReport |
 		: null;
 
 	const summary: TSessionSummary = {
-		lapCount: records.length,
+		lapCount: laps.length,
 		cleanLapCount: clean.length,
-		invalidLapCount: records.filter(record => !record.isValid).length,
+		invalidLapCount: laps.filter(lap => !lap.isValid).length,
+		interruptedLaps,
 		bestLap: best.lap,
 		bestLapMs: best.lapTimeMs,
 		meanCleanMs,

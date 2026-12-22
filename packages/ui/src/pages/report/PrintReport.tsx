@@ -73,7 +73,7 @@ const PrintReport: FC<PrintReportProps> = props => {
 	const { onDone } = props;
 
 	const t = useTranslation();
-	const { lapRecords, session } = useTelemetryMeta();
+	const { laps, lapRecords, session } = useTelemetryMeta();
 	const evidence = useSetupEvidence();
 	const setup = useActiveSetup();
 	// Only the settings the driver filled in: an empty sheet is no sheet.
@@ -93,6 +93,7 @@ const PrintReport: FC<PrintReportProps> = props => {
 		() =>
 			buildSessionReport({
 				records: lapRecords,
+				summaries: laps,
 				evidence,
 				setup: setup?.values ?? null,
 				tyreWindowC: profile.tyreWindowC,
@@ -102,7 +103,7 @@ const PrintReport: FC<PrintReportProps> = props => {
 					? { shiftRpm: session.shiftRpm ?? null, rpmLimit: session.rpmLimit ?? null }
 					: null,
 			}),
-		[lapRecords, evidence, setup, profile, weather, session],
+		[laps, lapRecords, evidence, setup, profile, weather, session],
 	);
 	const coachNotes = useMemo(() => (report ? buildCoachNotes(report) : []), [report]);
 	const best = useMemo(() => findBestRecord(lapRecords), [lapRecords]);
@@ -340,6 +341,7 @@ const PrintReport: FC<PrintReportProps> = props => {
 											lap.isPitLap && t('timing.pit'),
 											!lap.isValid && t('timing.invalid'),
 											lap.isOutlier && t('report.outlier'),
+											lap.isUntraced && t('report.untraced'),
 										]
 											.filter(Boolean)
 											.join(', ')}
@@ -351,6 +353,11 @@ const PrintReport: FC<PrintReportProps> = props => {
 				</table>
 				{report.isSyntheticSectors && (
 					<p className={classes.muted}>{t('report.sectorsSynthetic')}</p>
+				)}
+				{report.summary.interruptedLaps.length > 0 && (
+					<p className={classes.muted}>
+						{t('report.interruptedLaps', report.summary.interruptedLaps.join(', '))}
+					</p>
 				)}
 			</section>
 
