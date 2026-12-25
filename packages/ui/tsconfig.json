@@ -13,7 +13,8 @@
 			"~@components/*": ["src/components/*"],
 			"~@engines/*": ["src/engines/*"],
 			"src/*": ["src/*"],
-			"@racing/shared": ["../shared/src/index.ts"]
+			"@racing/shared": ["../shared/src/index.ts"],
+			"@racing/demo": ["../relay/src/sources/mock/mockSource.ts"]
 		}
 	},
 	"include": ["src"]

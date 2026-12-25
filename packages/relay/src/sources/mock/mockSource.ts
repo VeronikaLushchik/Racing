@@ -162,7 +162,7 @@ export class MockSource implements TTelemetrySource {
 	private readonly pit: TPitPlan | null;
 	private readonly pitLane = { ...PIT_LANE };
 	private rate: number;
-	private timer: NodeJS.Timeout | null = null;
+	private timer: ReturnType<typeof setInterval> | null = null;
 	private lastWeatherT = 0;
 	private lastFieldT = 0;
 	private state: TMockState;

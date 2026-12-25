@@ -16,6 +16,9 @@ Relay recordings (replay) ────────────┘        │    
                                                └── data/sessions/*.ndjson.gz  └── laps in IndexedDB
 ```
 
+**Live demo:** https://veronikalushchik.github.io/Racing/ (the demo race runs in the browser; see
+[Online demo](#online-demo-github-pages)).
+
 ![Driver page](docs/screenshots/driver-export.png)
 
 A detailed description of the project in Ukrainian, with the physics and maths behind every metric,
@@ -416,6 +419,20 @@ Open the dashboard, pick a source on **Data source** and press **Start**.
   The relay converts it into a recording in `data/sessions` (listed under **Uploaded before** and
   **Replay**). The relay also answers `GET /api/imports` with the list of uploads.
 - Dashboard on another device (tablet next to the wheel): `VITE_RELAY_URL=http://<relay-ip>:8787 npm start`.
+
+### Online demo (GitHub Pages)
+
+`.github/workflows/pages.yml` builds the dashboard as static files on every push to `main` and
+publishes it to https://veronikalushchik.github.io/Racing/. Pages has no relay, so that build sets
+`VITE_RELAY_URL=browser`: the demo race (`relay/src/sources/mock`) runs in the tab through
+`ui/src/modules/websockets/browserRelay.ts`, which speaks the same messages as the WebSocket.
+Everything that needs the relay is switched off there: GT7 (UDP), F1 (OpenF1 cache), Replay, Upload
+data and the PDF export. Laps still go to IndexedDB, so the Analyst page and the debrief work.
+`404.html` is a copy of `index.html`, so a reload on `/Racing/driver` opens the app.
+
+Build it locally: `UI_BASE=/Racing/ VITE_RELAY_URL=browser npm run build -w @racing/ui`, then
+`npx vite preview --base /Racing/` in `packages/ui`. Pages must be set to **GitHub Actions** in the
+repository's Settings → Pages (once).
 
 ## Project layout
 

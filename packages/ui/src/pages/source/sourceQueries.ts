@@ -4,6 +4,7 @@ import { apiFetch } from 'src/services/apiFetch';
 import { qs } from 'src/services/functions';
 
 import { API_PATHS } from 'src/constants/apiConstants';
+import { IS_BROWSER_DEMO } from 'src/constants/serverAddress';
 
 import { TF1Driver, TF1Session } from './sourceTypings';
 
@@ -55,6 +56,8 @@ export const useRecordings = () => {
 	const query = useQuery<string[]>({
 		queryKey: [recordingsQueryKey],
 		queryFn: () => apiFetch.json<string[]>(API_PATHS.recordings),
+		// The static demo has no relay to keep recordings.
+		enabled: !IS_BROWSER_DEMO,
 	});
 
 	return { recordings: query.data ?? [], isRecordingsLoading: query.isLoading };

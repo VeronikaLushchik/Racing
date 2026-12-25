@@ -14,6 +14,7 @@ import useTelemetry, { useTelemetryMeta } from 'src/modules/telemetry/useTelemet
 import { useF1Drivers, useF1Sessions, useRecordings } from './sourceQueries';
 
 import { CONSOLE_IP_STORAGE_KEY } from 'src/constants/commonConstants';
+import { IS_BROWSER_DEMO } from 'src/constants/serverAddress';
 import { DEMO_RACE_LAPS, F1_SEASONS, PLAYBACK_RATES, REPLAY_RATES } from './sourceConstants';
 
 import classes from './source.module.scss';
@@ -35,7 +36,8 @@ const SourcePage: FC = () => {
 	const [replayRate, setReplayRate] = useState(1);
 	const [replayFile, setReplayFile] = useState('');
 
-	const isRelayOnline = connection === 'open';
+	// The static demo has no relay behind it: only the demo race can run.
+	const isRelayOnline = connection === 'open' && !IS_BROWSER_DEMO;
 	const { f1Sessions, isF1SessionsLoading, isF1SessionsError } = useF1Sessions(
 		year,
 		isRelayOnline,
@@ -89,6 +91,9 @@ const SourcePage: FC = () => {
 				<div>
 					<h1 className={classes.intro_title}>{t('source.title')}</h1>
 					<p className={classes.intro_text}>{t('source.intro')}</p>
+					{IS_BROWSER_DEMO && (
+						<p className={classes.intro_text}>{t('source.browserDemoNote')}</p>
+					)}
 					{relayState === 'error' && relayMessage && (
 						<p className={classes.error_text}>{relayMessage}</p>
 					)}
@@ -212,7 +217,7 @@ const SourcePage: FC = () => {
 					title={t('source.mockTitle')}
 					description={t('source.mockDescription')}
 					isActive={isActive('mock')}
-					canStart={isRelayOnline}
+					canStart={isRelayOnline || IS_BROWSER_DEMO}
 					onStart={() => start('mock', { rate: mockRate, raceLaps })}
 				>
 					<Field

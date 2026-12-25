@@ -31,6 +31,7 @@ export default defineConfig({
 			'~@engines': path.resolve(__dirname, 'src/engines'),
 			src: path.resolve(__dirname, 'src'),
 			'@racing/shared': path.resolve(__dirname, '../shared/src/index.ts'),
+			'@racing/demo': path.resolve(__dirname, '../relay/src/sources/mock/mockSource.ts'),
 		},
 	},
 	css: {

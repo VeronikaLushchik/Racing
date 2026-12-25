@@ -21,6 +21,7 @@ import { coachText } from './coachFunctions';
 import { buildCoachNotes } from '~@engines/racingMath/coachSummaryModel';
 import { formatDelta, formatLapTime } from 'src/services/functions';
 import { ServerStatusError } from 'src/services/serverStatusError';
+import { IS_BROWSER_DEMO } from 'src/constants/serverAddress';
 
 import { INSIGHT_KEYS } from '../ghostLap/ghostLapConstants';
 import { FINDING_KEYS, PEDAL_ROWS } from './sessionReportConstants';
@@ -150,16 +151,19 @@ const SessionReport: FC = () => {
 						)}
 					</p>
 				)}
-				<Button
-					variant="secondary"
-					disabled={isExporting || lapRecords.length === 0}
-					onClick={() => {
-						setExportError(null);
-						setIsExporting(true);
-					}}
-				>
-					{isExporting ? t('print.pdfLoading') : t('print.button')}
-				</Button>
+				{/* The relay renders the PDF; the static demo has none. */}
+				{!IS_BROWSER_DEMO && (
+					<Button
+						variant="secondary"
+						disabled={isExporting || lapRecords.length === 0}
+						onClick={() => {
+							setExportError(null);
+							setIsExporting(true);
+						}}
+					>
+						{isExporting ? t('print.pdfLoading') : t('print.button')}
+					</Button>
+				)}
 			</div>
 			<ReportDetailsForm />
 			{isExporting && (

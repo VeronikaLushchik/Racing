@@ -15,6 +15,7 @@
 	<entry key="status.relayHint">Start the relay: npm run relay</entry>
 	<entry key="source.title">Choose a data source</entry>
 	<entry key="source.intro">Each mode feeds the same dashboard. Fields a source cannot provide are hidden or simplified.</entry>
+	<entry key="source.browserDemoNote">This is the online demo: the demo race runs in your browser. Gran Turismo 7, F1 races, recordings and file uploads need the relay on your computer (npm run relay, then npm start).</entry>
 	<entry key="source.gt7Title">Gran Turismo 7</entry>
 	<entry key="source.gt7Description">Live telemetry from a PS5/PS4 in the same network, about 60 Hz.</entry>
 	<entry key="source.consoleIp">PlayStation IP address</entry>
@@ -658,6 +659,7 @@
 	<entry key="upload.title">Upload race data</entry>
 	<entry key="upload.intro">Drop the raw files of a session. The relay reads them, finds the laps, the pit stops and the line, and turns them into a recording that plays through every dashboard like a live session.</entry>
 	<entry key="upload.relayOffline">The relay is not running: start it with npm run relay.</entry>
+	<entry key="upload.browserDemo">Uploads need the relay on your computer: this online demo only runs the demo race. Clone the repo, then npm run relay and npm start.</entry>
 	<entry key="upload.filesTitle">Files</entry>
 	<entry key="upload.filesSubtitle">One session at a time. A recorder session needs session.json and frames.bin together (for GT7 add packets.bin: it carries the game's own lap times).</entry>
 	<entry key="upload.dropTitle">Drop files here or click to choose</entry>

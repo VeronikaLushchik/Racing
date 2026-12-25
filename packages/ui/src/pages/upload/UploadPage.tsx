@@ -18,6 +18,7 @@ import useTelemetry, { useTelemetryMeta } from 'src/modules/telemetry/useTelemet
 import { formatBytes, mergeFiles, pickProblem } from './uploadFunctions';
 import { useImports, useUpload } from './uploadQueries';
 
+import { IS_BROWSER_DEMO } from 'src/constants/serverAddress';
 import { REPLAY_RATES } from 'src/pages/source/sourceConstants';
 import { ANALYSIS_RATE, ERROR_KEYS, NOTE_KEYS } from './uploadConstants';
 
@@ -44,7 +45,8 @@ const UploadPage: FC = () => {
 	const [rate, setRate] = useState(8);
 	const [openedFile, setOpenedFile] = useState<string | null>(null);
 
-	const isRelayOnline = connection === 'open';
+	// The static demo has no relay to import files.
+	const isRelayOnline = connection === 'open' && !IS_BROWSER_DEMO;
 	const { state, upload, reset } = useUpload();
 	const { imports } = useImports(isRelayOnline);
 
@@ -76,7 +78,11 @@ const UploadPage: FC = () => {
 			<div className={classes.intro}>
 				<h1 className={classes.intro_title}>{t('upload.title')}</h1>
 				<p className={classes.intro_text}>{t('upload.intro')}</p>
-				{!isRelayOnline && <p className={classes.error_text}>{t('upload.relayOffline')}</p>}
+				{!isRelayOnline && (
+					<p className={classes.error_text}>
+						{t(IS_BROWSER_DEMO ? 'upload.browserDemo' : 'upload.relayOffline')}
+					</p>
+				)}
 			</div>
 			<div className={classes.layout}>
 				<div className={classes.main_column}>
