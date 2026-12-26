@@ -15,6 +15,7 @@
 	<entry key="status.relayHint">Запусти relay: npm run relay</entry>
 	<entry key="source.title">Обери джерело даних</entry>
 	<entry key="source.intro">Кожен режим живить той самий дашборд. Поля, яких джерело не дає, приховано або спрощено.</entry>
+	<entry key="source.browserDemoNote">Це онлайн-демо: демо-гонка працює у вашому браузері. Gran Turismo 7, гонки F1, записи та завантаження файлів потребують релею на вашому комп’ютері (npm run relay, потім npm start).</entry>
 	<entry key="source.gt7Title">Gran Turismo 7</entry>
 	<entry key="source.gt7Description">Жива телеметрія з PS5/PS4 у тій самій мережі, близько 60 Гц.</entry>
 	<entry key="source.consoleIp">IP-адреса PlayStation</entry>
@@ -658,6 +659,7 @@
 	<entry key="upload.title">Завантаження даних гонки</entry>
 	<entry key="upload.intro">Перетягни сирі файли сесії. Relay прочитає їх, знайде кола, піт-стопи й лінію старту і зробить запис, який програється в усіх розділах, як жива сесія.</entry>
 	<entry key="upload.relayOffline">Relay не запущено: запусти npm run relay.</entry>
+	<entry key="upload.browserDemo">Завантаження потребує relay на вашому комп’ютері: це онлайн-демо запускає лише демо-гонку. Склонуйте репозиторій, потім npm run relay і npm start.</entry>
 	<entry key="upload.filesTitle">Файли</entry>
 	<entry key="upload.filesSubtitle">Одна сесія за раз. Сесії рекордера потрібні session.json і frames.bin разом (для GT7 додай packets.bin: там час кіл від самої гри).</entry>
 	<entry key="upload.dropTitle">Перетягни файли сюди або натисни, щоб вибрати</entry>
